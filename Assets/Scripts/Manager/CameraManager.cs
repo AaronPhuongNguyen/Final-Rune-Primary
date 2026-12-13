@@ -233,27 +233,27 @@ public class CameraManager : MonoBehaviour
     }
 
     // Ready-made hit feedback: freeze, shake, flash and zoom punch together.
-    public static void Impact(EffectWeight weight)
+    public static void Impact(EffectWeight weight, float multiplier = 1)
     {
         switch (weight)
         {
             case EffectWeight.Light:
-                FreezeGame(0.03f);
-                Shake(0.08f, 0.12f);
+                FreezeGame(0.03f * multiplier);
+                Shake(0.08f * multiplier, 0.12f * multiplier);
                 break;
 
             case EffectWeight.Medium:
-                FreezeGame(0.07f);
-                Shake(0.25f, 0.22f);
-                Flash(0.1f, 0.3f);
-                ZoomPunch(0.05f, 0.22f);
+                FreezeGame(0.07f * multiplier);
+                Shake(0.25f * multiplier, 0.22f * multiplier);
+                Flash(0.1f * multiplier, 0.3f * multiplier);
+                ZoomPunch(0.05f * multiplier, 0.22f * multiplier);
                 break;
 
             case EffectWeight.Heavy:
-                FreezeGame(0.16f);
-                Shake(0.6f, 0.45f);
-                Flash(0.25f, 0.75f);
-                ZoomPunch(0.14f, 0.45f);
+                FreezeGame(0.16f * multiplier);
+                Shake(0.6f * multiplier, 0.45f * multiplier);
+                Flash(0.25f * multiplier, 0.75f * multiplier);
+                ZoomPunch(0.14f * multiplier, 0.45f * multiplier);
                 break;
         }
     }
