@@ -1,6 +1,7 @@
 using UnityEngine;
 
-public class PawmTemplate : ScriptableObject
+[CreateAssetMenu(fileName = "DefaultTemplate",menuName ="Template/Pawn")]
+public class PawnTemplate : ScriptableObject
 {
-
+    public PawnAttribute Attributes;
 }

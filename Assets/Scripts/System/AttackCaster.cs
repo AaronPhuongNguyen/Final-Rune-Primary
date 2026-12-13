@@ -28,7 +28,7 @@ public static class AttackCaster
     }
     #endregion
 
-    #region Single Target (first Pawn only)
+    #region Single Target (first Hurtbox only)
     public static DamageResult Raycaster(PawnAttribute attacker, float damage, DamageType type,
         Vector2 from, Vector2 to, float range, LayerMask mask)
     {
@@ -52,7 +52,7 @@ public static class AttackCaster
     }
     #endregion
 
-    #region AoE (every Pawn once)
+    #region AoE (every target once)
     // Piercing line
     public static List<DamageResult> RaycasterAoE(PawnAttribute attacker, float damage, DamageType type,
         Vector2 from, Vector2 to, float range, LayerMask mask)
@@ -76,11 +76,11 @@ public static class AttackCaster
     #region Helpers
     private static float Angle(Vector2 dir) => Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
 
-    // Looks for Pawn on the collider or its parents. Skips the attacker and dead pawns.
+    // Looks for a Hurtbox on the collider or its parents. Skips the attacker and dead targets.
     private static bool TryGetTarget(Collider2D col, PawnAttribute attacker, out PawnAttribute target)
     {
-        var pawn = col.GetComponentInParent<Pawn>();
-        target = pawn != null ? pawn.Attribute : null;
+        var hurtbox = col.GetComponentInParent<Hurtbox>();
+        target = hurtbox != null ? hurtbox.GetAttribute() : null;
         return target != null && target != attacker && target.IsAlive;
     }
 
@@ -97,7 +97,7 @@ public static class AttackCaster
         float damage, DamageType type)
     {
         var results = new List<DamageResult>();
-        var visited = new HashSet<PawnAttribute>(); // one Pawn may have many colliders
+        var visited = new HashSet<PawnAttribute>(); // one target may have many colliders/hurtboxes
 
         foreach (var col in colliders)
             if (TryGetTarget(col, attacker, out var target) && visited.Add(target))
@@ -123,4 +123,8 @@ public enum DamageType
     True,
     Anomaly
 }
-public delegate void CombatEvent(ref  DamageResult result);
+public delegate void CombatEvent(ref DamageResult result);
+public interface Hurtbox
+{
+    public PawnAttribute GetAttribute();
+}

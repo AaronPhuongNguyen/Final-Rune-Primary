@@ -44,15 +44,15 @@ public class PawnAttribute
 
     public void DecreaseHP(float v)
     {
-        OnDamageTaken?.Invoke();
         if (!IsAlive || v <= 0) return;
         CurrentHP = Mathf.Max(CurrentHP - v, 0);
+        OnDamageTaken?.Invoke();
     }
     public void IncreaseHP(float v)
     {
-        OnHealed?.Invoke();
         if (!IsAlive || v <= 0) return;
         CurrentHP = Mathf.Min(CurrentHP + v, HP_Max);
+        OnHealed?.Invoke();
     }
     #endregion
 
