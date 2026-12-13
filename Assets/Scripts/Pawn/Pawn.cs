@@ -13,6 +13,7 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     [Header("Debug")]
     [FormerlySerializedAs("CanMoveAsDebugging")]
     [SerializeField] private bool debugMovement;
+    public ControllerType ControllerType;
 
     public virtual PawnTemplate Template => template;
     public virtual PawnAttribute GetAttribute() => attribute;
@@ -23,12 +24,16 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     public event Action HeavyAttackDeployed;
     public event Action NormalSkillDeployed;
     public event Action BurstSkillDeployed;
+    public event Action DashDeployed;
+    public event Action InteractDeployed;
     public event Action<Vector2> MoveCommanded;
 
     public void DeployBasicAttack() => BasicAttackDeployed?.Invoke();
     public void DeployHeavyAttack() => HeavyAttackDeployed?.Invoke();
     public void DeployNormalSkill() => NormalSkillDeployed?.Invoke();
     public void DeployBurstSkill() => BurstSkillDeployed?.Invoke();
+    public void DeployDash() => DashDeployed?.Invoke();
+    public void DeployInteraction() => InteractDeployed?.Invoke();
     public void CommandMove(Vector2 direction) => MoveCommanded?.Invoke(direction);
     #endregion
 
@@ -66,3 +71,4 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     }
     #endregion
 }
+public enum ControllerType { None, Player, AI}

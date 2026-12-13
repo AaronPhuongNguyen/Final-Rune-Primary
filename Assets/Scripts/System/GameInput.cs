@@ -21,7 +21,7 @@ public static class GameInput
     public static Action BasicAttackCast, HeavyAttackCast;
     public static Action NormalSkillCast, BurstSkillCast;
 
-    public static void GetMouseHeld(int index) => Input.GetMouseButton(index);
-    public static void GetMouseClick(int index) => Input.GetMouseButtonDown(index);
+    public static bool GetMouseHeld(int index) => Input.GetMouseButton(index);
+    public static bool GetMouseClick(int index) => Input.GetMouseButtonDown(index);
     #endregion
 }

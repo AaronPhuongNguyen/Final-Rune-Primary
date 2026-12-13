@@ -1,40 +1,105 @@
+using System;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.Serialization;
 
 [DefaultExecutionOrder(50)]
-public class PlayerHandler : MonoBehaviour,ITick
+public class PlayerHandler : MonoBehaviour, ITick
 {
     [Header("Runtime")]
-    public Pawn Controlling;
+    [FormerlySerializedAs("Controlling")]
+    [SerializeField] private Pawn controlling;
 
-    #region Cache
-    private Vector2 Input;
+    [Header("Bindings")]
+    [SerializeField] private KeyMapBinding keys = new KeyMapBinding();
+
+    public Pawn Controlling => controlling;
+
+    #region Possession
+    // Switch the player to another pawn. Pass null to release control.
+    public void Possess(Pawn pawn)
+    {
+        SetControllerType(ControllerType.None);
+        controlling = pawn;
+        if (isActiveAndEnabled) SetControllerType(ControllerType.Player);
+    }
+
+    private void SetControllerType(ControllerType type)
+    {
+        if (controlling != null) controlling.ControllerType = type;
+    }
     #endregion
 
-    #region Tick
+    #region Unity & Tick
     private void OnEnable()
     {
+        SetControllerType(ControllerType.Player);
         TickManager.AddTick(this);
     }
+
     private void OnDisable()
     {
         TickManager.RemoveTick(this);
+        SetControllerType(ControllerType.None);
     }
+
     public void Tick(float dt)
     {
-        HandleInput();
+        if (!CanControl()) return;
+
+        HandleMovement();
+        HandleCombat();
+        HandleInteraction();
     }
+
+    private bool CanControl()
+        => controlling != null
+        && controlling.isActiveAndEnabled
+        && controlling.GetAttribute().IsAlive;
     #endregion
 
     #region Control & Input
-    private void HandleInput()
+    private void HandleMovement()
     {
-        Input = GameInput.GetVector2Input();
-        if (Input != Vector2.zero) CommandGo();
+        Vector2 move = GameInput.GetVector2Input();
+        if (move != Vector2.zero) controlling.CommandMove(move);
+
+        // Sent after movement, so a dash can use the latest direction.
+        if (Input.GetKeyDown(keys.DashKey) || Input.GetKeyDown(keys.DashKey2))
+            controlling.DeployDash();
     }
-    private void CommandGo()
+
+    private void HandleCombat()
     {
-        if(Controlling==null) return;
-        Controlling.MoveCommanded?.Invoke(Input);
+        // Clicks on UI must not attack.
+        if (!IsPointerOverUI())
+        {
+            if (Input.GetMouseButtonDown(keys.BasicAttackMouseIndex)) controlling.DeployBasicAttack();
+            if (Input.GetMouseButtonDown(keys.HeavyAttackMouseIndex)) controlling.DeployHeavyAttack();
+        }
+
+        if (Input.GetKeyDown(keys.NormalSkillKey)) controlling.DeployNormalSkill();
+        if (Input.GetKeyDown(keys.BurstSkillKey)) controlling.DeployBurstSkill();
     }
+
+    private void HandleInteraction()
+    {
+        if (Input.GetKeyDown(keys.InteractKey)) controlling.DeployInteraction();
+    }
+
+    private static bool IsPointerOverUI()
+        => EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
     #endregion
+}
+
+[Serializable]
+public class KeyMapBinding
+{
+    public int BasicAttackMouseIndex = 0;
+    public int HeavyAttackMouseIndex = 1;
+    public KeyCode DashKey = KeyCode.LeftShift;
+    public KeyCode DashKey2 = KeyCode.RightShift;
+    public KeyCode NormalSkillKey = KeyCode.E;
+    public KeyCode BurstSkillKey = KeyCode.R;
+    public KeyCode InteractKey = KeyCode.F;
 }
