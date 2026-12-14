@@ -10,6 +10,9 @@ public class PlayerHandler : MonoBehaviour, ITick
     [FormerlySerializedAs("Controlling")]
     [SerializeField] private Pawn controlling;
 
+    [Header("Targeting")]
+    [SerializeField] private LayerMask enemyLayer;
+
     [Header("Bindings")]
     [SerializeField] private KeyMapBinding keys = new KeyMapBinding();
 
@@ -21,7 +24,19 @@ public class PlayerHandler : MonoBehaviour, ITick
     {
         SetControllerType(ControllerType.None);
         controlling = pawn;
-        if (isActiveAndEnabled) SetControllerType(ControllerType.Player);
+        if (isActiveAndEnabled) TakeControl();
+    }
+
+    public void SetEnemyLayer(LayerMask layer)
+    {
+        enemyLayer = layer;
+        if (controlling != null) controlling.SetEnemyLayer(enemyLayer);
+    }
+
+    private void TakeControl()
+    {
+        SetControllerType(ControllerType.Player);
+        if (controlling != null) controlling.SetEnemyLayer(enemyLayer);
     }
 
     private void SetControllerType(ControllerType type)
@@ -33,7 +48,7 @@ public class PlayerHandler : MonoBehaviour, ITick
     #region Unity & Tick
     private void OnEnable()
     {
-        SetControllerType(ControllerType.Player);
+        TakeControl();
         TickManager.AddTick(this);
     }
 

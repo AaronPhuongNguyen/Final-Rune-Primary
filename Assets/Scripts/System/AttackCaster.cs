@@ -5,7 +5,9 @@ public static class AttackCaster
 {
     #region Caster
     // Direct hit, also useful for debugging. Attacker can be null (traps, tests).
-    public static DamageResult Caster(PawnAttribute attacker, PawnAttribute victim, float damage, DamageType type)
+    // A damage popup appears only if hitPoint is given.
+    public static DamageResult Caster(PawnAttribute attacker, PawnAttribute victim, float damage, DamageType type,
+        Vector3? hitPoint = null)
     {
         if (victim == null || !victim.IsAlive) return default;
 
@@ -24,6 +26,7 @@ public static class AttackCaster
         victim.OnTakeDamage?.Invoke(ref result);
 
         victim.DecreaseHP(result.FinalDamage);
+        if (hitPoint.HasValue) DamagePopUpManager.Show(result, hitPoint.Value);
         return result;
     }
     #endregion
@@ -88,7 +91,7 @@ public static class AttackCaster
     {
         foreach (var hit in hits)
             if (TryGetTarget(hit.collider, attacker, out var target))
-                return Caster(attacker, target, damage, type);
+                return Caster(attacker, target, damage, type, hit.collider.bounds.center);
 
         return default; // Victim == null means nothing was hit
     }
@@ -101,7 +104,7 @@ public static class AttackCaster
 
         foreach (var col in colliders)
             if (TryGetTarget(col, attacker, out var target) && visited.Add(target))
-                results.Add(Caster(attacker, target, damage, type));
+                results.Add(Caster(attacker, target, damage, type, col.bounds.center));
 
         return results;
     }
@@ -112,6 +115,7 @@ public struct DamageResult
     public float RawDamage;
     public float FinalDamage;
     public DamageType DamageCategory;
+    public bool IsCrit; // set by an OnDealDamage listener
 
     public PawnAttribute Attacker;
     public PawnAttribute Victim;
