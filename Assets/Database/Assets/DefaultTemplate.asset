@@ -14,11 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   Attributes:
     CurrentHP: 0
-    BaseHP: 100
-    BaseATK: 5
-    BaseDEF: 0
+    BaseHP: 1000
+    BaseATK: 12
+    BaseDEF: 30
     BaseMDEF: 0
-    BaseSpeed: 4
+    BaseSpeed: 8
     HP_Ampl:
       FlatBonus: 0
       PercentBonus: 0

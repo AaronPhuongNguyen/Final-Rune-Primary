@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Serialization;
 
@@ -34,6 +35,13 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     [SerializeField, Min(0f)] private float aimLockTime = 0.25f;
     [SerializeField] private PawnAction autoAimActions = (PawnAction)~0; // everything
     [SerializeField, Min(1)] private int bufferSize = 32;
+
+    [Header("Approach")]
+    [Tooltip("Part of the path to the target covered per action. 1 = right in front of it.")]
+    [SerializeField, Range(0f, 1f)] protected float approachRatio = 1f;
+    [SerializeField, Min(0f)] protected float stopDistance = 0.6f; // gap kept to the target
+    [SerializeField, Min(0.02f)] protected float approachTime = 0.08f;
+    [SerializeField, Min(0f)] protected float whiffStep = 0.3f;    // step when there is no target
 
     [Header("Debug")]
     [FormerlySerializedAs("CanMoveAsDebugging")]
@@ -100,6 +108,43 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     public Vector2 PointAhead(float distance) => Position + Direction * distance;
     #endregion
 
+    #region Approach
+    // Raised when the pawn is disabled, which cancels running actions.
+    protected int ActionId { get; private set; }
+
+    public float DistanceTo(Collider2D target)
+        => Vector2.Distance(Position, target.ClosestPoint(Position));
+
+    // Child classes call this after their own checks, so a skill on cooldown never slides.
+    // maxTravel limits the distance, e.g. for a short range attack.
+    protected Task<bool> ApproachTarget(Collider2D target, float maxTravel = Mathf.Infinity)
+    {
+        if (target == null) return SlideForward(Mathf.Min(whiffStep, maxTravel));
+
+        FacePoint(target.bounds.center);
+        float gap = Mathf.Max(0f, DistanceTo(target) - stopDistance);
+        return SlideForward(Mathf.Min(gap * approachRatio, maxTravel));
+    }
+
+    // Slides along Direction and waits for it. False if cancelled or the pawn died.
+    protected async Task<bool> SlideForward(float distance)
+    {
+        int id = ActionId;
+        GFunctions.MoveThis(transform, Direction, distance / approachTime, MoveType.Slide, distance);
+
+        float elapsed = 0f;
+        do
+        {
+            await Task.Yield();
+            if (this == null || !Application.isPlaying || id != ActionId) return false;
+            elapsed += Time.deltaTime; // stays still during hit-stop
+        }
+        while (elapsed < approachTime);
+
+        return attribute.IsAlive;
+    }
+    #endregion
+
     #region Targeting
     private Collider2D[] hitBuffer;
     private Collider2D[] targetColliders;
@@ -111,6 +156,7 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     public Collider2D CurrentTarget { get; private set; }
     public bool HasTarget => CurrentTarget != null;
     public TargetPriority Priority => priority;
+    public LayerMask EnemyLayer => enemyLayer;
     public float ScanRadius => scanRadius;
 
     public void SetEnemyLayer(LayerMask layer)
@@ -242,6 +288,7 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
 
     protected virtual void OnDisable()
     {
+        ActionId++;
         TickManager.RemoveTick(this);
         MoveCommanded -= MoveDebug;
         ClearTargets();
