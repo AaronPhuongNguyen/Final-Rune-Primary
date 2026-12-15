@@ -67,7 +67,10 @@ public class StaminaData
 [Serializable]
 public class DashData
 {
+    [Tooltip("Distance covered at Reference Speed.")]
     [Min(0f)] public float Range = 3f;
+    [Tooltip("Move speed that gives exactly Range.")]
+    [Min(0.01f)] public float ReferenceSpeed = 6f;
     [Tooltip("How long the slide takes.")]
     [Min(0.02f)] public float Duration = 0.15f;
     [Min(0f)] public float StaminaCost = 30f;

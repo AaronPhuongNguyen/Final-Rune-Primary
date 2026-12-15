@@ -279,6 +279,10 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
 
     public bool CanDash => CanAct && movable && DashesLeft > 0 && HasStamina(Kit.Dash.StaminaCost);
 
+    // Range scales with move speed: faster goes further, slower goes shorter.
+    public float DashRange
+        => Kit.Dash.Range * Mathf.Max(0f, MoveSpeed) / Mathf.Max(0.01f, Kit.Dash.ReferenceSpeed);
+
     public bool IsSprinting { get; private set; }
     public bool CanSprint => isActiveAndEnabled && !IsDead && movable && !IsSprinting && HasSprintStamina;
     public float SprintHoldTime => Kit.Sprint.HoldTime;
@@ -323,7 +327,8 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
         StartIFrames(dash.IFrameTime);
 
         float duration = Mathf.Max(0.02f, dash.Duration);
-        GFunctions.MoveThis(transform, Direction, dash.Range / duration, MoveType.Slide, dash.Range);
+        float range = DashRange;
+        GFunctions.MoveThis(transform, Direction, range / duration, MoveType.Slide, range);
         FinishDash(duration);
         return true;
     }
