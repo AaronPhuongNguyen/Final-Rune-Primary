@@ -8,9 +8,9 @@ public class PawnTemplate : ScriptableObject
     public PawnAttribute Attributes = new PawnAttribute();
 
     [Header("Kit")]
-    public SkillData BasicAttack = new SkillData { Cooldown = 1f, AtkScaling = 1f, EnergyPerHit = 3f };
+    public SkillData BasicAttack = new SkillData { Cooldown = 0.2f, AtkScaling = 1f, EnergyPerHit = 3f };
     public SkillData HeavyAttack = new SkillData
-    { Cooldown = 3f, AtkScaling = 1.25f, EnergyPerHit = 5f, StaminaCost = 40f };
+    { Cooldown = 1f, AtkScaling = 1.25f, EnergyPerHit = 5f, StaminaCost = 40f };
     public SkillData NormalSkill = new SkillData
     { Cooldown = 12f, FlatDamage = 15f, AtkScaling = 2.4f, EnergyOnCast = 5f, EnergyPerHit = 8f };
     public SkillData BurstSkill = new SkillData
