@@ -43,51 +43,95 @@ MonoBehaviour:
       PercentBonus: 0
       TotalBonus: 0
   BasicAttack:
-    Cooldown: 1
+    Cooldown: 0.2
     FlatDamage: 0
     AtkScaling: 1
     DamageType: 0
     EnergyCost: 0
     EnergyOnCast: 0
     EnergyPerHit: 3
+    StaminaCost: 0
+    HitDelay: 0
+    Duration: 0
   HeavyAttack:
-    Cooldown: 3
+    Cooldown: 1
     FlatDamage: 0
     AtkScaling: 1.25
     DamageType: 0
     EnergyCost: 0
     EnergyOnCast: 0
     EnergyPerHit: 5
+    StaminaCost: 40
+    HitDelay: 0
+    Duration: 0
   NormalSkill:
-    Cooldown: 12
-    FlatDamage: 15
-    AtkScaling: 2.4
+    Cooldown: 10
+    FlatDamage: 0
+    AtkScaling: 0
     DamageType: 0
     EnergyCost: 0
     EnergyOnCast: 5
-    EnergyPerHit: 8
+    EnergyPerHit: 0
+    StaminaCost: 0
+    HitDelay: 0
+    Duration: 0
   BurstSkill:
     Cooldown: 20
-    FlatDamage: 25
-    AtkScaling: 3
-    DamageType: 0
+    FlatDamage: 60
+    AtkScaling: 1.25
+    DamageType: 2
     EnergyCost: 60
     EnergyOnCast: 0
     EnergyPerHit: 0
-  AttackFeel:
+    StaminaCost: 0
+    HitDelay: 0
+    Duration: 0
+  Stamina:
+    Max: 100
+    FullRestoreTime: 5
+  Dash:
+    Range: 3
+    ReferenceSpeed: 6
+    Duration: 0.15
+    StaminaCost: 30
+    MaxChain: 2
+    ChainCooldown: 0.5
+    IFrameTime: 0.3
+  Sprint:
+    HoldTime: 0.5
+    StaminaPerSecond: 20
+    SpeedBonus: 0.4
+  Feel:
     BasicShakeFirst: 0.04
     BasicShakeSecond: 0.08
     HeavyImpact: 0
-  Swipe:
-    Radius: 1.8
-    Offset: 1
-    Impact: 1
-  Thrust:
-    Distance: 4
-    Width: 1.5
-    Impact: 2
-    CameraLagSeconds: 0.25
+    NormalSkillImpact: 1
+    BurstSkillImpact: 2
+    BurstCameraLag: 0.25
+  Anim:
+    DrivenByAnimation: 0
+    Timeout: 3
   CorePassive:
-    MaxStacks: 5
-    HealPercent: 0.03
-    SkillHitsSpendStacks: 1
+    MaxStacks: 2
+    LifestealPerStack: 0.2
+    Duration: 10
+  SpeedBuff:
+    SpeedBonus: 0.3
+    Duration: 6
+    EmpoweredStrike:
+      Cooldown: 0
+      FlatDamage: 30
+      AtkScaling: 0.4
+      DamageType: 0
+      EnergyCost: 0
+      EnergyOnCast: 0
+      EnergyPerHit: 0
+      StaminaCost: 0
+      HitDelay: 0
+      Duration: 0
+  Leap:
+    Distance: 6
+    Time: 0.25
+  Enhanced:
+    Duration: 6
+    TrueDamagePercent: 0.03

@@ -415,8 +415,8 @@ MonoBehaviour:
   trueColor: {r: 1, g: 1, b: 1, a: 1}
   anomalyColor: {r: 0.5, g: 0.5, b: 0.5, a: 1}
   healColor: {r: 0.15, g: 1, b: 0.2, a: 1}
-  lifetime: 0.8
-  critLifetime: 1.1
+  lifetime: 2
+  critLifetime: 2.5
   riseCurve:
     serializedVersion: 2
     m_Curve:
@@ -1033,7 +1033,7 @@ Camera:
   far clip plane: 1000
   field of view: 34
   orthographic: 1
-  orthographic size: 4
+  orthographic size: 2
   m_Depth: -1
   m_CullingMask:
     serializedVersion: 2

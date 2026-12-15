@@ -54,6 +54,10 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     [Tooltip("Movement input is refused for this long after the state changes.")]
     [SerializeField, Min(0f)] private float stateChangeTime = 0.3f;
 
+    [Header("Facing")]
+    [Tooltip("On: the art faces right at scale +1. Off: the art faces left, so the flip is reversed.")]
+    [SerializeField] private bool artFacesRight = true;
+
     [Header("Debug")]
     [SerializeField] protected bool debugMode; // no cooldowns
     [SerializeField] protected bool logCooldowns = true;
@@ -724,7 +728,17 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     {
         if (Facing == facing) return;
         Facing = facing;
+        ApplyFacingScale();
         FacingChanged?.Invoke(facing);
+    }
+
+    // Scale X is multiplied by -1 or 1, so the whole pawn mirrors, children and rotations included.
+    private void ApplyFacingScale()
+    {
+        Vector3 s = transform.localScale;
+        float x = Mathf.Abs(s.x);
+        s.x = (Facing == Facing.Left) == artFacesRight ? -x : x;
+        transform.localScale = s;
     }
 
     // Picks the side from a horizontal offset. Straight up or down keeps the current side.

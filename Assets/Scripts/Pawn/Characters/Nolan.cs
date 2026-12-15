@@ -49,10 +49,12 @@ public class Nolan : Pawn
         BasicAttackDeployed += BasicAttack;
         NormalSkillDeployed += NormalSkill;
         BurstSkillDeployed += BurstSkill;
-        HeavyAttackDeployed += HeavyAnim; // animation only, the attack itself is Pawn's
+        HeavyAttackDeployed += HeavyAttack;
+        DashDeployed += AnimDash;
         Died += EndAllBuffs;
         Died += DeathAnim;
         attribute.OnDealDamage += EnhancedProc;
+        attribute.OnDamageTaken += AE_GetHurt;
 
         AnimReset();
     }
@@ -62,10 +64,12 @@ public class Nolan : Pawn
         BasicAttackDeployed -= BasicAttack;
         NormalSkillDeployed -= NormalSkill;
         BurstSkillDeployed -= BurstSkill;
-        HeavyAttackDeployed -= HeavyAnim;
+        HeavyAttackDeployed -= HeavyAttack;
+        DashDeployed -= AnimDash;
         Died -= EndAllBuffs;
         Died -= DeathAnim;
         attribute.OnDealDamage -= EnhancedProc;
+        attribute.OnDamageTaken -= AE_GetHurt;
 
         EndAllBuffs(); // before the base, while the attribute is still valid
         base.OnDisable();
@@ -87,13 +91,18 @@ public class Nolan : Pawn
 
     #region Kit
     // Every hit below runs on the hit frame: AnimHit from the animation, or the SkillData timing.
+    // Every action first asks CanCast (cooldown, energy, stamina, stun...), then plays its animation,
+    // then runs its logic. A refused cast does nothing at all.
 
     // Basic Attack: unchanged, but it carries the Normal Skill's extra damage when empowered.
     private void BasicAttack()
     {
-        bool empowered = empoweredReady; // decided the moment it is deployed
+        if (!CanCast(PawnAction.BasicAttack)) return;
 
-        bool started = Perform(PawnAction.BasicAttack, target =>
+        bool empowered = empoweredReady; // decided the moment it is deployed
+        BasicAnim(empowered);
+
+        Perform(PawnAction.BasicAttack, target =>
         {
             if (!Strike(PawnAction.BasicAttack, target)) return;
             CameraManager.Shake(Kit.Feel.BasicShakeFirst, Kit.Feel.BasicShakeSecond);
@@ -104,29 +113,43 @@ public class Nolan : Pawn
             }
         });
 
-        if (started) BasicAnim(empowered);
-        if (started && empowered) ConvertSpeedToAttackSpeed();
+        if (empowered) ConvertSpeedToAttackSpeed();
     }
 
-    // Heavy Attack is the shared one from Pawn, with no Nolan logic.
+    // Heavy Attack: Pawn only announces it, the hit is Nolan's.
+    private void HeavyAttack()
+    {
+        if (!CanCast(PawnAction.HeavyAttack)) return;
+        HeavyAnim();
+
+        Perform(PawnAction.HeavyAttack, target =>
+        {
+            if (Strike(PawnAction.HeavyAttack, target)) CameraManager.Impact(Kit.Feel.HeavyImpact);
+        });
+    }
 
     // Normal Skill: Total Speed up, and the next Basic Attack is empowered.
     private void NormalSkill()
     {
+        if (!CanCast(PawnAction.NormalSkill)) return;
+        AnimTrigger(pNSkill);
+
         PerformInPlace(PawnAction.NormalSkill, () =>
         {
             StartSpeedBuff();
             GrantLifesteal();
         });
-        AnimTrigger(pNSkill);
     }
 
     // Burst Skill: leap to the target and strike it. Then the enhanced form begins.
     private void BurstSkill()
     {
-        NolanTemplate.LeapData leap = Data.Leap;
+        if (!CanCast(PawnAction.BurstSkill)) return;
 
-        bool started = Perform(PawnAction.BurstSkill, target =>
+        NolanTemplate.LeapData leap = Data.Leap;
+        AnimTrigger(pBurst);
+
+        Perform(PawnAction.BurstSkill, target =>
         {
             // The strike comes first, so it does not trigger the enhanced form's own bonus.
             if (Strike(PawnAction.BurstSkill, target)) CameraManager.Impact(Kit.Feel.BurstSkillImpact);
@@ -134,11 +157,7 @@ public class Nolan : Pawn
             GrantLifesteal();
         }, whiffDistance: leap.Distance, approachSeconds: leap.Time, maxTravel: leap.Distance);
 
-        if (started)
-        {
-            CameraManager.FakeLagForSeconds(Kit.Feel.BurstCameraLag); // camera trails behind the leap
-            AnimTrigger(pBurst);
-        }
+        CameraManager.FakeLagForSeconds(Kit.Feel.BurstCameraLag); // camera trails behind the leap
     }
     #endregion
 
@@ -285,16 +304,11 @@ public class Nolan : Pawn
         pEmpowered = Animator.StringToHash("Empowered"), pDead = Animator.StringToHash("Dead");
 
     private const float TriggerLife = 0.35f;     // a trigger from a failed cast must not fire later
-    private const float MovingSpeed = 0.2f;      // units per second
     private int lastAttack = -1, lastHeavy = 1;
     private float clearTriggersAt;
-    private Vector3 lastPos;
-    private bool movingNow;
 
     private void AnimReset()
     {
-        lastPos = transform.position;
-        movingNow = false;
         if (Anim == null) return;
         Anim.SetBool(pDead, false);
         Anim.SetBool(pMoving, false);
@@ -306,11 +320,7 @@ public class Nolan : Pawn
     {
         if (Anim == null || dt <= 0f) return;
 
-        // Moving is read from the real movement, so no input code is needed here.
-        Vector3 pos = transform.position;
-        movingNow = (pos - lastPos).magnitude / dt > MovingSpeed;
-        lastPos = pos;
-        Anim.SetBool(pMoving, movingNow);
+        Anim.SetBool(pMoving, IsMoving); // Pawn's own movement check
         Anim.SetBool(pSkill, speedOn);
 
         if (clearTriggersAt > 0f && Time.time >= clearTriggersAt)
@@ -320,6 +330,7 @@ public class Nolan : Pawn
             Anim.ResetTrigger(pHeavy);
             Anim.ResetTrigger(pNSkill);
             Anim.ResetTrigger(pBurst);
+            Anim.ResetTrigger(pHurt);
         }
     }
 
@@ -334,7 +345,7 @@ public class Nolan : Pawn
     private void BasicAnim(bool empowered)
     {
         if (Anim == null) return;
-        int i; do i = UnityEngine.Random.Range(0, 3); while (i == lastAttack);
+        int i; do i = RNG.GetInt(0, 3); while (i == lastAttack);
         lastAttack = i;
         Anim.SetInteger(pAttackIndex, i);
         Anim.SetBool(pEmpowered, empowered); // only read at the attack, so it is set here and not in Tick
@@ -351,11 +362,16 @@ public class Nolan : Pawn
 
     private void DeathAnim() { if (Anim != null) Anim.SetBool(pDead, true); }
 
-    // Call these from your dash / damage code if Pawn has no event for them.
-    public void AnimDash() => AnimTrigger(pDash);
-    public void AnimHurt() => AnimTrigger(pHurt);
+    private void AnimDash() => AnimTrigger(pDash); // DashDeployed only fires when the dash really started
+
+    // A stun cancels the action, so the hurt clip takes over.
+    protected override void OnStateChanged(PawnState previous, PawnState next)
+    {
+        base.OnStateChanged(previous, next);
+    }
 
     // Animation Events from the clips (AnimHit and AnimEnd are Pawn's).
+    private void AE_GetHurt() => AnimTrigger(pHurt);
     private void AE_CameraShake(string s) => CameraManager.Shake(0.06f, 0.12f); // slight, on cast of heavy / special
     private void AE_Trail(string state) { }  // "on" / "off": toggle the weapon trail here
     private void AE_Step() { }               // run dust / footstep sound here
