@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Serialization;
+using static UnityEngine.Mesh;
 
 public enum ControllerType { None, Player, AI }
 public enum TargetPriority { Nearest, Farthest }
@@ -87,13 +88,26 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     public void DeployHeavyAttack() => Deploy(PawnAction.HeavyAttack, HeavyAttackDeployed);
     public void DeployNormalSkill() => Deploy(PawnAction.NormalSkill, NormalSkillDeployed);
     public void DeployBurstSkill() => Deploy(PawnAction.BurstSkill, BurstSkillDeployed);
-    public void DeployDash() => Deploy(PawnAction.Dash, DashDeployed);
+
+    // Dashes along the move input, or the facing direction when standing still. Never auto aims.
+    public void DeployDash() => DeployDash(IsMoving || Time.time - lastInputTime <= 0.1f ? moveInput : Direction);
+
+    public void DeployDash(Vector2 direction)
+    {
+        if (!CanDash) return;
+        FaceDirection(direction);
+        if (Dash()) DashDeployed?.Invoke();
+    }
     public void DeployInteraction() => Deploy(PawnAction.Interact, InteractDeployed);
 
     // Ignored while casting, stunned, dead or changing state.
     public void CommandMove(Vector2 direction)
     {
-        if (!CanMove || direction == Vector2.zero) return;
+        if (direction == Vector2.zero) return;
+
+        moveInput = direction; // remembered even while movement is refused, for Dash
+        lastInputTime = Time.time;
+        if (!CanMove) return;
 
         if (!IsAimLocked) FaceDirection(direction);
         GFunctions.MoveThis(transform, direction, attribute.Speed);
@@ -230,6 +244,86 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     }
     #endregion
 
+    #region Stamina & Dash
+    public float Stamina { get; private set; }
+    public float MaxStamina => Kit.Stamina.Max;
+    public float StaminaPercent => MaxStamina > 0f ? Stamina / MaxStamina : 0f;
+    public bool IsDashInvincible { get; private set; }
+
+    public bool HasStamina(float cost) => debugMode || Stamina >= cost;
+
+    // Dashes left in the current chain.
+    public int DashesLeft => debugMode || Time.time >= chainResetAt
+        ? Kit.Dash.MaxChain : Mathf.Max(0, Kit.Dash.MaxChain - dashChain);
+
+    public bool CanDash => CanAct && movable && DashesLeft > 0 && HasStamina(Kit.Dash.StaminaCost);
+
+    private Vector2 moveInput;
+    private float lastInputTime = float.NegativeInfinity;
+    private int dashChain;
+    private float chainResetAt, iFrameEndsAt;
+
+    private void SpendStamina(float cost)
+    {
+        if (!debugMode) Stamina = Mathf.Max(0f, Stamina - cost);
+    }
+
+    private void TickStamina(float dt)
+        => Stamina = Mathf.Min(MaxStamina, Stamina + MaxStamina / Mathf.Max(0.01f, Kit.Stamina.FullRestoreTime) * dt);
+
+    // Override to change how a hero dashes. False if it could not start.
+    protected virtual bool Dash()
+    {
+        if (!CanDash) return false;
+        DashData dash = Kit.Dash;
+
+        if (Time.time >= chainResetAt) dashChain = 0;
+        dashChain++;
+        chainResetAt = Time.time + dash.ChainCooldown;
+
+        SpendStamina(dash.StaminaCost);
+        SetState(PawnState.Casting);
+        StartIFrames(dash.IFrameTime);
+
+        float duration = Mathf.Max(0.02f, dash.Duration);
+        GFunctions.MoveThis(transform, Direction, dash.Range / duration, MoveType.Slide, dash.Range);
+        FinishDash(duration);
+        return true;
+    }
+
+    private async void FinishDash(float duration)
+    {
+        int id = ActionId;
+        float elapsed = 0f;
+        while (elapsed < duration)
+        {
+            await Task.Yield();
+            if (this == null || !Application.isPlaying || id != ActionId) return;
+            elapsed += Time.deltaTime;
+        }
+
+        EndCast();
+        stateChangeEndsAt = 0f; // walk again right after a dash
+    }
+
+    protected void StartIFrames(float seconds)
+    {
+        // Invincibility given by something else is left alone.
+        if (seconds <= 0f || (attribute.IsInvincible && !IsDashInvincible)) return;
+
+        attribute.IsInvincible = true;
+        IsDashInvincible = true;
+        iFrameEndsAt = Time.time + seconds;
+    }
+
+    private void EndIFrames()
+    {
+        if (!IsDashInvincible) return;
+        attribute.IsInvincible = false;
+        IsDashInvincible = false;
+    }
+    #endregion
+
     #region Cooldowns
     private readonly Dictionary<PawnAction, float> readyTimes = new Dictionary<PawnAction, float>();
 
@@ -259,6 +353,15 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
             return false;
         }
 
+        float staminaCost = GetStaminaCost(action);
+        if (!HasStamina(staminaCost))
+        {
+            if (logCooldowns)
+                Debug.Log($"{name}: {action} needs stamina ({Stamina:0}/{staminaCost:0})", this);
+            return false;
+        }
+
+        SpendStamina(staminaCost);
         if (!debugMode) attribute.TrySpendEnergy(GetEnergyCost(action));
         readyTimes[action] = Time.time + GetCooldown(action);
         attribute.GainEnergy(GetSkill(action)?.EnergyOnCast ?? 0f);
@@ -279,7 +382,9 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     public SkillData GetSkill(PawnAction action) => Kit.GetSkill(action);
     public float GetEnergyCost(PawnAction action) => GetSkill(action)?.EnergyCost ?? 0f;
     public bool HasEnergy(PawnAction action) => debugMode || Energy >= GetEnergyCost(action);
-    public bool CanCast(PawnAction action) => CanAct && IsReady(action) && HasEnergy(action);
+    public float GetStaminaCost(PawnAction action) => GetSkill(action)?.StaminaCost ?? 0f;
+    public bool CanCast(PawnAction action)
+        => CanAct && IsReady(action) && HasEnergy(action) && HasStamina(GetStaminaCost(action));
     public float GetDamage(PawnAction action) => GetSkill(action)?.GetDamage(attribute.ATK) ?? 0f;
 
     // Cooldown after cooldown reduction.
@@ -709,6 +814,10 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
         lastMoveTime = float.NegativeInfinity;
         aimLockedUntil = stunnedUntil = stateChangeEndsAt = 0f;
         ResetCooldowns();
+        Stamina = MaxStamina;
+        dashChain = 0;
+        chainResetAt = 0f;
+        lastInputTime = float.NegativeInfinity;
         ClearTargets();
         TickManager.AddTick(this);
     }
@@ -717,6 +826,7 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     {
         TickManager.RemoveTick(this);
         CancelAction();
+        EndIFrames();
         ClearEffects(); // before Despawn, so effects can undo their bonuses
         ClearTargets();
         attribute.Despawn();
@@ -727,7 +837,12 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     // Child classes that override this must call base.Tick(dt).
     public virtual void Tick(float dt)
     {
-        if (!IsDead) TickEffects(dt);
+        if (IsDashInvincible && Time.time >= iFrameEndsAt) EndIFrames();
+        if (!IsDead)
+        {
+            TickStamina(dt);
+            TickEffects(dt);
+        }
         ValidateTarget();
         UpdateState();
     }
@@ -765,6 +880,7 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
         Debug.Log($"{name}: Debug Mode {(debugMode ? "ON, no cooldowns" : "OFF")}", this);
     }
 
+    [ContextMenu("Test/Dash")] private void TestDash() { if (Application.isPlaying) DeployDash(); }
     [ContextMenu("Test/Stun 2 Seconds")] private void TestStun() { if (Application.isPlaying) Stun(2f); }
     [ContextMenu("Test/Fill Energy")] private void TestEnergy() { if (Application.isPlaying) FillEnergy(); }
     [ContextMenu("Test/Clear Effects")] private void TestClear() { if (Application.isPlaying) ClearEffects(); }

@@ -44,14 +44,14 @@ public class Nolan : Pawn
     private void BasicAttack() => Perform(PawnAction.BasicAttack, target =>
     {
         if (!Strike(PawnAction.BasicAttack, target)) return;
-        CameraManager.Shake(Data.AttackFeel.BasicShakeFirst, Data.AttackFeel.BasicShakeSecond);
+        CameraManager.Shake(Kit.Feel.BasicShakeFirst, Kit.Feel.BasicShakeSecond);
         SpendStack();
     });
 
     private void HeavyAttack() => Perform(PawnAction.HeavyAttack, target =>
     {
         if (!Strike(PawnAction.HeavyAttack, target)) return;
-        CameraManager.Impact(Data.AttackFeel.HeavyImpact);
+        CameraManager.Impact(Kit.Feel.HeavyImpact);
         SpendStack();
     });
 
@@ -61,7 +61,7 @@ public class Nolan : Pawn
         {
             NolanTemplate.SwipeData swipe = Data.Swipe;
             if (HitCircle(PawnAction.NormalSkill, PointAhead(swipe.Offset), swipe.Radius))
-                SkillLanded(swipe.Impact);
+                SkillLanded(Kit.Feel.NormalSkillImpact);
         });
 
         if (started) GainStack();
@@ -79,12 +79,12 @@ public class Nolan : Pawn
             Vector2 to = PointAhead(attackReach);
             Vector2 size = new Vector2(Vector2.Distance(from, to), thrust.Width);
             if (HitBox(PawnAction.BurstSkill, (from + to) * 0.5f, size, DirectionAngle))
-                SkillLanded(thrust.Impact);
+                SkillLanded(Kit.Feel.BurstSkillImpact);
         }, thrust.Distance);
 
         if (!started) return;
         GainStack();
-        CameraManager.FakeLagForSeconds(thrust.CameraLagSeconds); // camera trails behind the thrust
+        CameraManager.FakeLagForSeconds(Kit.Feel.BurstCameraLag); // camera trails behind the thrust
     }
 
     private void SkillLanded(EffectWeight weight)

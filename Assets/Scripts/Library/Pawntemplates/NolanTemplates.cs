@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 
+// Only what is unique to Nolan. Everything shared is in PawnTemplate.
 [CreateAssetMenu(menuName = "Template/Nolan", fileName = "NolanTemplate")]
 public class NolanTemplate : PawnTemplate
 {
@@ -9,7 +10,6 @@ public class NolanTemplate : PawnTemplate
     {
         public float Radius = 1.8f;
         public float Offset = 1f;
-        public EffectWeight Impact = EffectWeight.Medium;
     }
 
     [Serializable]
@@ -17,17 +17,6 @@ public class NolanTemplate : PawnTemplate
     {
         public float Distance = 4f;
         public float Width = 1.5f;
-        public EffectWeight Impact = EffectWeight.Heavy;
-        public float CameraLagSeconds = 0.25f;
-    }
-
-    [Serializable]
-    public class AttackFeelData     // Basic and Heavy Attack
-    {
-        // Passed to CameraManager.Shake in this order
-        public float BasicShakeFirst = 0.04f;
-        public float BasicShakeSecond = 0.08f;
-        public EffectWeight HeavyImpact = EffectWeight.Light;
     }
 
     [Serializable]
@@ -40,11 +29,10 @@ public class NolanTemplate : PawnTemplate
         public bool SkillHitsSpendStacks = true;
     }
 
-    [Header("Kit")]
-    public AttackFeelData AttackFeel = new();
+    [Header("Nolan's Shapes")]
     public SwipeData Swipe = new();
     public ThrustData Thrust = new();
 
-    [Header("Passive")]
+    [Header("Nolan's Passive")]
     public CorePassiveData CorePassive = new();
 }
