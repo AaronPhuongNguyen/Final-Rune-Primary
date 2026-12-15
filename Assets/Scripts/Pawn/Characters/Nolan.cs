@@ -2,19 +2,18 @@ using UnityEngine;
 
 public class Nolan : Pawn
 {
-    [Header("Normal Skill - Swipe shape")]
-    [SerializeField] private float swipeRadius = 1.8f;
-    [SerializeField] private float swipeOffset = 1f;
-
-    [Header("Burst Skill - Thrust shape")]
-    [SerializeField] private float thrustDistance = 4f;
-    [SerializeField] private float thrustWidth = 1.5f;
-
-    [Header("Core Passive")]
-    [SerializeField] private int maxStacks = 5;
-    [SerializeField] private float healPercent = 0.03f;
-    [Tooltip("Off: only Basic and Heavy hits spend stacks, so skill stacks can build up.")]
-    [SerializeField] private bool skillHitsSpendStacks = true;
+    // All tuning lives in NolanTemplate. Without one, the class defaults apply.
+    private NolanTemplate fallback;
+    private NolanTemplate Data
+    {
+        get
+        {
+            NolanTemplate data = TemplateAs<NolanTemplate>();
+            if (data != null) return data;
+            if (fallback == null) fallback = ScriptableObject.CreateInstance<NolanTemplate>();
+            return fallback;
+        }
+    }
 
     public int Stacks { get; private set; }
 
@@ -45,14 +44,14 @@ public class Nolan : Pawn
     private void BasicAttack() => Perform(PawnAction.BasicAttack, target =>
     {
         if (!Strike(PawnAction.BasicAttack, target)) return;
-        CameraManager.Shake(0.04f, 0.08f); // super light
+        CameraManager.Shake(Data.AttackFeel.BasicShakeFirst, Data.AttackFeel.BasicShakeSecond);
         SpendStack();
     });
 
     private void HeavyAttack() => Perform(PawnAction.HeavyAttack, target =>
     {
         if (!Strike(PawnAction.HeavyAttack, target)) return;
-        CameraManager.Impact(EffectWeight.Light);
+        CameraManager.Impact(Data.AttackFeel.HeavyImpact);
         SpendStack();
     });
 
@@ -60,8 +59,9 @@ public class Nolan : Pawn
     {
         bool started = Perform(PawnAction.NormalSkill, _ =>
         {
-            if (HitCircle(PawnAction.NormalSkill, PointAhead(swipeOffset), swipeRadius))
-                SkillLanded(EffectWeight.Medium);
+            NolanTemplate.SwipeData swipe = Data.Swipe;
+            if (HitCircle(PawnAction.NormalSkill, PointAhead(swipe.Offset), swipe.Radius))
+                SkillLanded(swipe.Impact);
         });
 
         if (started) GainStack();
@@ -70,38 +70,39 @@ public class Nolan : Pawn
     private void BurstSkill()
     {
         Vector2 from = Position;
+        NolanTemplate.ThrustData thrust = Data.Thrust;
 
         // Without a target it still thrusts the full distance.
         bool started = Perform(PawnAction.BurstSkill, _ =>
         {
             // Everything along the path, plus the strike at the end, is hit once.
             Vector2 to = PointAhead(attackReach);
-            Vector2 size = new Vector2(Vector2.Distance(from, to), thrustWidth);
+            Vector2 size = new Vector2(Vector2.Distance(from, to), thrust.Width);
             if (HitBox(PawnAction.BurstSkill, (from + to) * 0.5f, size, DirectionAngle))
-                SkillLanded(EffectWeight.Heavy);
-        }, thrustDistance);
+                SkillLanded(thrust.Impact);
+        }, thrust.Distance);
 
         if (!started) return;
         GainStack();
-        CameraManager.FakeLagForSeconds(0.25f); // camera trails behind the thrust
+        CameraManager.FakeLagForSeconds(thrust.CameraLagSeconds); // camera trails behind the thrust
     }
 
     private void SkillLanded(EffectWeight weight)
     {
         CameraManager.Impact(weight);
-        if (skillHitsSpendStacks) SpendStack();
+        if (Data.CorePassive.SkillHitsSpendStacks) SpendStack();
     }
     #endregion
 
     #region Core Passive
-    private void GainStack() => Stacks = Mathf.Min(Stacks + 1, maxStacks);
+    private void GainStack() => Stacks = Mathf.Min(Stacks + 1, Data.CorePassive.MaxStacks);
 
     private void SpendStack()
     {
         if (Stacks <= 0) return;
         Stacks--;
 
-        AttackCaster.HealCaster(attribute, attribute, attribute.HP_Max * healPercent);
+        AttackCaster.HealCaster(attribute, attribute, attribute.HP_Max * Data.CorePassive.HealPercent);
         TriggerCorePassive();
     }
     #endregion
