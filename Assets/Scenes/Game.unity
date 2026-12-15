@@ -1033,7 +1033,7 @@ Camera:
   far clip plane: 1000
   field of view: 34
   orthographic: 1
-  orthographic size: 10
+  orthographic size: 4
   m_Depth: -1
   m_CullingMask:
     serializedVersion: 2
@@ -1101,7 +1101,7 @@ MonoBehaviour:
   m_Intensity: 1
   m_LightVolumeIntensity: 1
   m_LightVolumeIntensityEnabled: 0
-  m_ApplyToSortingLayers: 00000000
+  m_ApplyToSortingLayers: 00000000312fbe7a8be7841ffb2a57b979cfd362
   m_LightCookieSprite: {fileID: 0}
   m_DeprecatedPointLightCookieSprite: {fileID: 0}
   m_LightOrder: 0
@@ -2322,6 +2322,10 @@ MonoBehaviour:
   enemyLayer:
     serializedVersion: 2
     m_Bits: 128
+  spawnPoint: {fileID: 9008507792668847734, guid: 77cd565fd190a2246b71655600d480fa, type: 3}
+  spawnParent: {fileID: 0}
+  startingPrefab: {fileID: 6521903935077472069, guid: 77cd565fd190a2246b71655600d480fa, type: 3}
+  followWithCamera: 1
   keys:
     BasicAttackMouseIndex: 0
     HeavyAttackMouseIndex: 1

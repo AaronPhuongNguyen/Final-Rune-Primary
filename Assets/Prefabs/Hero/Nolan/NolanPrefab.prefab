@@ -10,7 +10,7 @@ GameObject:
   m_Component:
   - component: {fileID: 6897594470564489250}
   - component: {fileID: 3926204607333654458}
-  m_Layer: 0
+  m_Layer: 6
   m_Name: WeaponVisual
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -94,7 +94,7 @@ GameObject:
   m_Component:
   - component: {fileID: 4978909915056487989}
   - component: {fileID: 5766919464781521977}
-  m_Layer: 0
+  m_Layer: 6
   m_Name: Body
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -178,7 +178,7 @@ GameObject:
   m_Component:
   - component: {fileID: 2140757907651924064}
   - component: {fileID: 4120276954734024591}
-  m_Layer: 0
+  m_Layer: 6
   m_Name: Colliders
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -254,7 +254,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 6915335807386453508}
-  m_Layer: 0
+  m_Layer: 6
   m_Name: BodyVisual
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -288,7 +288,7 @@ GameObject:
   m_Component:
   - component: {fileID: 5484573341888068999}
   - component: {fileID: 3070112449808812508}
-  m_Layer: 0
+  m_Layer: 6
   m_Name: Head
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -371,7 +371,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 3934709820259550589}
-  m_Layer: 0
+  m_Layer: 6
   m_Name: BodyAnchor
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -386,7 +386,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 6454016077173856530}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalRotation: {x: 0, y: 0, z: -0.0017775606, w: 0.99999845}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -394,7 +394,7 @@ Transform:
   - {fileID: 5484573341888068999}
   - {fileID: 4978909915056487989}
   m_Father: {fileID: 6915335807386453508}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: -0.20370571}
 --- !u!1 &7247504089397704608
 GameObject:
   m_ObjectHideFlags: 0
@@ -404,7 +404,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 5233908433704133267}
-  m_Layer: 0
+  m_Layer: 6
   m_Name: WeaponAnchor
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -419,14 +419,14 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 7247504089397704608}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalRotation: {x: 0, y: 0, z: 0.022427423, w: 0.9997485}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 6897594470564489250}
   m_Father: {fileID: 6915335807386453508}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 2.5701733}
 --- !u!1 &8818993228392769385
 GameObject:
   m_ObjectHideFlags: 0
@@ -437,9 +437,8 @@ GameObject:
   m_Component:
   - component: {fileID: 9008507792668847734}
   - component: {fileID: 6521903935077472069}
-  - component: {fileID: 5367296150624039328}
   - component: {fileID: 4475115504952030147}
-  m_Layer: 0
+  m_Layer: 6
   m_Name: NolanPrefab
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -509,7 +508,7 @@ MonoBehaviour:
   ControllerType: 0
   enemyLayer:
     serializedVersion: 2
-    m_Bits: 0
+    m_Bits: 128
   priority: 0
   scanRadius: 6
   scanCooldown: 0.5
@@ -526,42 +525,6 @@ MonoBehaviour:
   debugMode: 0
   logCooldowns: 1
   state: 0
---- !u!114 &5367296150624039328
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8818993228392769385}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: fba7d1a034991f04e90e7aafed168ecc, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  action: 0
-  weight: 1
-  shakeMode: 2
-  intensity: 0.3
-  duration: 0.25
-  target: {fileID: 0}
-  playOnEnable: 0
-  playOnTriggerEnter: 0
-  triggerLayers:
-    serializedVersion: 2
-    m_Bits: 4294967295
-  releaseOnTriggerExit: 0
-  OnPlayed:
-    m_PersistentCalls:
-      m_Calls: []
-  OnFinished:
-    m_PersistentCalls:
-      m_Calls: []
-  OnReleased:
-    m_PersistentCalls:
-      m_Calls: []
-  OnCameraMissing:
-    m_PersistentCalls:
-      m_Calls: []
 --- !u!95 &4475115504952030147
 Animator:
   serializedVersion: 5

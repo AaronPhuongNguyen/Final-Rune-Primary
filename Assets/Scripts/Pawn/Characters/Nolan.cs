@@ -49,8 +49,12 @@ public class Nolan : Pawn
         BasicAttackDeployed += BasicAttack;
         NormalSkillDeployed += NormalSkill;
         BurstSkillDeployed += BurstSkill;
+        HeavyAttackDeployed += HeavyAnim; // animation only, the attack itself is Pawn's
         Died += EndAllBuffs;
+        Died += DeathAnim;
         attribute.OnDealDamage += EnhancedProc;
+
+        AnimReset();
     }
 
     protected override void OnDisable()
@@ -58,7 +62,9 @@ public class Nolan : Pawn
         BasicAttackDeployed -= BasicAttack;
         NormalSkillDeployed -= NormalSkill;
         BurstSkillDeployed -= BurstSkill;
+        HeavyAttackDeployed -= HeavyAnim;
         Died -= EndAllBuffs;
+        Died -= DeathAnim;
         attribute.OnDealDamage -= EnhancedProc;
 
         EndAllBuffs(); // before the base, while the attribute is still valid
@@ -74,6 +80,8 @@ public class Nolan : Pawn
         if (attackSpeedOn && now >= attackSpeedEndsAt) EndAttackSpeedBuff();
         if (LifestealStacks > 0 && now >= lifestealEndsAt) EndLifesteal();
         if (IsEnhanced && now >= enhancedEndsAt) EndEnhanced();
+
+        AnimTick(dt);
     }
     #endregion
 
@@ -89,9 +97,14 @@ public class Nolan : Pawn
         {
             if (!Strike(PawnAction.BasicAttack, target)) return;
             CameraManager.Shake(Kit.Feel.BasicShakeFirst, Kit.Feel.BasicShakeSecond);
-            if (empowered) EmpoweredStrike(target);
+            if (empowered)
+            {
+                EmpoweredStrike(target);
+                CameraManager.Impact(Kit.Feel.NormalSkillImpact); // the Special swing lands heavy
+            }
         });
 
+        if (started) BasicAnim(empowered);
         if (started && empowered) ConvertSpeedToAttackSpeed();
     }
 
@@ -105,6 +118,7 @@ public class Nolan : Pawn
             StartSpeedBuff();
             GrantLifesteal();
         });
+        AnimTrigger(pNSkill);
     }
 
     // Burst Skill: leap to the target and strike it. Then the enhanced form begins.
@@ -120,7 +134,11 @@ public class Nolan : Pawn
             GrantLifesteal();
         }, whiffDistance: leap.Distance, approachSeconds: leap.Time, maxTravel: leap.Distance);
 
-        if (started) CameraManager.FakeLagForSeconds(Kit.Feel.BurstCameraLag); // camera trails behind the leap
+        if (started)
+        {
+            CameraManager.FakeLagForSeconds(Kit.Feel.BurstCameraLag); // camera trails behind the leap
+            AnimTrigger(pBurst);
+        }
     }
     #endregion
 
@@ -251,6 +269,97 @@ public class Nolan : Pawn
         EndLifesteal();
         EndEnhanced();
     }
+
+    #region Animation
+    // Drives NolanPrefab.controller. Hits and action ends come from the clips' AnimHit / AnimEnd events,
+    // so turn on Anim.DrivenByAnimation in the template.
+    // Special = the empowered Basic Attack after Normal Skill. SkillRun plays while the speed buff is on.
+    private Animator anim;
+    private Animator Anim => anim != null ? anim : (anim = GetComponentInChildren<Animator>());
+
+    private static readonly int pAttack = Animator.StringToHash("Attack"), pHeavy = Animator.StringToHash("Heavy"),
+        pNSkill = Animator.StringToHash("NSkill"), pBurst = Animator.StringToHash("Burst"),
+        pDash = Animator.StringToHash("Dash"), pHurt = Animator.StringToHash("Hurt"),
+        pAttackIndex = Animator.StringToHash("AttackIndex"), pHeavyIndex = Animator.StringToHash("HeavyIndex"),
+        pMoving = Animator.StringToHash("IsMoving"), pSkill = Animator.StringToHash("SkillActive"),
+        pEmpowered = Animator.StringToHash("Empowered"), pDead = Animator.StringToHash("Dead");
+
+    private const float TriggerLife = 0.35f;     // a trigger from a failed cast must not fire later
+    private const float MovingSpeed = 0.2f;      // units per second
+    private int lastAttack = -1, lastHeavy = 1;
+    private float clearTriggersAt;
+    private Vector3 lastPos;
+    private bool movingNow;
+
+    private void AnimReset()
+    {
+        lastPos = transform.position;
+        movingNow = false;
+        if (Anim == null) return;
+        Anim.SetBool(pDead, false);
+        Anim.SetBool(pMoving, false);
+        Anim.SetBool(pSkill, false);
+        Anim.SetBool(pEmpowered, false);
+    }
+
+    private void AnimTick(float dt)
+    {
+        if (Anim == null || dt <= 0f) return;
+
+        // Moving is read from the real movement, so no input code is needed here.
+        Vector3 pos = transform.position;
+        movingNow = (pos - lastPos).magnitude / dt > MovingSpeed;
+        lastPos = pos;
+        Anim.SetBool(pMoving, movingNow);
+        Anim.SetBool(pSkill, speedOn);
+
+        if (clearTriggersAt > 0f && Time.time >= clearTriggersAt)
+        {
+            clearTriggersAt = 0f;
+            Anim.ResetTrigger(pAttack);
+            Anim.ResetTrigger(pHeavy);
+            Anim.ResetTrigger(pNSkill);
+            Anim.ResetTrigger(pBurst);
+        }
+    }
+
+    private void AnimTrigger(int hash)
+    {
+        if (Anim == null) return;
+        Anim.SetTrigger(hash);
+        clearTriggersAt = Time.time + TriggerLife;
+    }
+
+    // Random between the 3 basics, never the same twice in a row. Empowered plays Special.
+    private void BasicAnim(bool empowered)
+    {
+        if (Anim == null) return;
+        int i; do i = UnityEngine.Random.Range(0, 3); while (i == lastAttack);
+        lastAttack = i;
+        Anim.SetInteger(pAttackIndex, i);
+        Anim.SetBool(pEmpowered, empowered); // only read at the attack, so it is set here and not in Tick
+        AnimTrigger(pAttack);
+    }
+
+    private void HeavyAnim()
+    {
+        if (Anim == null) return;
+        lastHeavy = 1 - lastHeavy; // left->right, then right->left
+        Anim.SetInteger(pHeavyIndex, lastHeavy);
+        AnimTrigger(pHeavy);
+    }
+
+    private void DeathAnim() { if (Anim != null) Anim.SetBool(pDead, true); }
+
+    // Call these from your dash / damage code if Pawn has no event for them.
+    public void AnimDash() => AnimTrigger(pDash);
+    public void AnimHurt() => AnimTrigger(pHurt);
+
+    // Animation Events from the clips (AnimHit and AnimEnd are Pawn's).
+    private void AE_CameraShake(string s) => CameraManager.Shake(0.06f, 0.12f); // slight, on cast of heavy / special
+    private void AE_Trail(string state) { }  // "on" / "off": toggle the weapon trail here
+    private void AE_Step() { }               // run dust / footstep sound here
+    #endregion
 
     #region Tests
     [ContextMenu("Test/Basic Attack")] private void TestBasic() { if (Application.isPlaying) DeployBasicAttack(); }
