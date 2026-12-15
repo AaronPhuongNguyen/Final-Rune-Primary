@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Serialization;
@@ -16,6 +17,9 @@ public enum PawnAction
     Dash = 1 << 4,
     Interact = 1 << 5
 }
+
+// Combat = holding a target and not casting. Moving = moving without a target.
+public enum PawnState { Idle, Moving, Combat, Casting, Stunned, Dead }
 
 public class Pawn : MonoBehaviour, ITick, Hurtbox
 {
@@ -43,9 +47,14 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     [SerializeField, Min(0.02f)] protected float approachTime = 0.08f;
     [SerializeField, Min(0f)] protected float whiffStep = 0.3f;    // step when there is no target
 
+    [Header("Movement & Hits")]
+    [SerializeField] private bool movable = true;
+    [SerializeField, Min(0f)] protected float attackReach = 1.2f;
+
     [Header("Debug")]
-    [FormerlySerializedAs("CanMoveAsDebugging")]
-    [SerializeField] private bool debugMovement;
+    [SerializeField] protected bool debugMode; // no cooldowns
+    [SerializeField] protected bool logCooldowns = true;
+    [SerializeField] private PawnState state; // shown for watching, change it with SetState
 
     public virtual PawnTemplate Template => template;
     public virtual PawnAttribute GetAttribute() => attribute;
@@ -70,16 +79,271 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     public void DeployDash() => Deploy(PawnAction.Dash, DashDeployed);
     public void DeployInteraction() => Deploy(PawnAction.Interact, InteractDeployed);
 
+    // Ignored while casting, stunned or dead.
     public void CommandMove(Vector2 direction)
     {
+        if (!CanMove || direction == Vector2.zero) return;
+
         if (!IsAimLocked) FaceDirection(direction);
+        GFunctions.MoveThis(transform, direction, attribute.Speed);
+        lastMoveTime = Time.time;
+        RefreshState();
         MoveCommanded?.Invoke(direction);
     }
 
     private void Deploy(PawnAction action, Action deployed)
     {
+        if (!CanAct) return;
         if ((autoAimActions & action) != 0) AimAtTarget();
         deployed?.Invoke();
+    }
+    #endregion
+
+    #region State
+    public PawnState State => state;
+    public event Action<PawnState, PawnState> StateChanged; // previous, next
+    public event Action Died;
+
+    public bool IsCasting => state == PawnState.Casting;
+    public bool IsStunned => state == PawnState.Stunned;
+    public bool IsDead => state == PawnState.Dead;
+    public bool IsInCombat => HasTarget;
+    public bool IsMoving => Time.time - lastMoveTime <= 0.1f;
+    public bool CanAct => isActiveAndEnabled && state != PawnState.Casting
+        && state != PawnState.Stunned && state != PawnState.Dead;
+    public bool CanMove => movable && CanAct;
+    public float TimeInState => Time.time - stateStartTime;
+
+    private float stateStartTime, lastMoveTime = float.NegativeInfinity, stunnedUntil;
+
+    // False if nothing changed. Only Revive can leave Dead.
+    public bool SetState(PawnState next)
+    {
+        if (state == next || state == PawnState.Dead) return false;
+        ChangeState(next);
+        return true;
+    }
+
+    // Cancels the current action. A shorter stun never cuts a longer one.
+    public void Stun(float seconds)
+    {
+        if (IsDead || seconds <= 0f) return;
+
+        CancelAction();
+        stunnedUntil = Mathf.Max(stunnedUntil, Time.time + seconds);
+        SetState(PawnState.Stunned);
+    }
+
+    public void CancelAction()
+    {
+        ActionId++;
+        if (IsCasting) EndCast();
+    }
+
+    public void Revive()
+    {
+        if (!IsDead) return;
+        attribute.CurrentHP = attribute.HP_Max;
+        ChangeState(PawnState.Idle);
+    }
+
+    protected virtual void OnStateChanged(PawnState previous, PawnState next) { }
+
+    private void ChangeState(PawnState next)
+    {
+        PawnState previous = state;
+        state = next;
+        stateStartTime = Time.time;
+        OnStateChanged(previous, next);
+        StateChanged?.Invoke(previous, next);
+    }
+
+    // The state to rest in when nothing forces another one.
+    private PawnState FreeState()
+        => HasTarget ? PawnState.Combat : IsMoving ? PawnState.Moving : PawnState.Idle;
+
+    private void RefreshState()
+    {
+        if (CanAct) SetState(FreeState());
+    }
+
+    private void UpdateState()
+    {
+        if (IsDead)
+        {
+            if (attribute.IsAlive) ChangeState(PawnState.Idle); // revived from outside
+            return;
+        }
+
+        if (!attribute.IsAlive) { Die(); return; }
+
+        if (IsStunned)
+        {
+            if (Time.time >= stunnedUntil) SetState(FreeState());
+            return;
+        }
+
+        RefreshState();
+    }
+
+    private void CheckDeath()
+    {
+        if (!attribute.IsAlive) Die();
+    }
+
+    private void Die()
+    {
+        if (IsDead) return;
+
+        CancelAction();
+        ClearEffects();
+        ClearTargets();
+        ChangeState(PawnState.Dead);
+        Died?.Invoke();
+    }
+    #endregion
+
+    #region Cooldowns
+    private readonly Dictionary<PawnAction, float> readyTimes = new Dictionary<PawnAction, float>();
+
+    public float GetCooldownLeft(PawnAction action)
+        => !debugMode && readyTimes.TryGetValue(action, out float ready)
+            ? Mathf.Max(0f, ready - Time.time) : 0f;
+
+    public bool IsReady(PawnAction action) => GetCooldownLeft(action) <= 0f;
+    public void ResetCooldowns() => readyTimes.Clear();
+
+    // Checks state and cooldown, then enters Casting.
+    protected bool TryCast(PawnAction action, float cooldown)
+    {
+        if (!CanAct) return false;
+
+        float left = GetCooldownLeft(action);
+        if (left > 0f)
+        {
+            if (logCooldowns) Debug.Log($"{name}: {action} on cooldown ({left:0.0}s)", this);
+            return false;
+        }
+
+        readyTimes[action] = Time.time + cooldown;
+        SetState(PawnState.Casting);
+        return true;
+    }
+
+    protected void EndCast()
+    {
+        if (IsCasting) ChangeState(FreeState());
+    }
+    #endregion
+
+    #region Hero Actions
+    // The base of every hero kit: cooldown -> approach -> onHit -> free again.
+    // whiffDistance: how far to slide without a target. False if it could not start.
+    protected bool Perform(PawnAction action, float cooldown, Action<Collider2D> onHit,
+        float? whiffDistance = null)
+    {
+        if (!TryCast(action, cooldown)) return false;
+        RunAction(onHit, whiffDistance ?? whiffStep);
+        return true;
+    }
+
+    private async void RunAction(Action<Collider2D> onHit, float whiffDistance)
+    {
+        int id = ActionId;
+        TryGetTarget(out Collider2D target);
+
+        bool arrived = await (target != null ? ApproachTarget(target) : SlideForward(whiffDistance));
+        if (id != ActionId) return; // cancelled by stun, death or disable
+
+        try
+        {
+            if (arrived) onHit?.Invoke(target);
+        }
+        finally
+        {
+            EndCast(); // an error in a kit must not leave the pawn stuck
+        }
+    }
+
+    // Single target hit within attackReach.
+    protected bool Strike(Collider2D target, float damage, DamageType type = DamageType.Physical)
+    {
+        if (target == null || !target.gameObject.activeInHierarchy) return false;
+        if (DistanceTo(target) > attackReach) return false;
+
+        PawnAttribute victim = target.GetComponentInParent<Hurtbox>()?.GetAttribute();
+        DamageResult result = AttackCaster.Caster(attribute, victim, damage, type, target.bounds.center);
+        return result.Victim != null && result.FinalDamage > 0f;
+    }
+
+    protected static bool HasHit(List<DamageResult> results)
+        => results.Exists(r => r.Victim != null && r.FinalDamage > 0f);
+    #endregion
+
+    #region Effects
+    private readonly List<PawnEffect> effects = new List<PawnEffect>();
+    private readonly List<PawnEffect> tickBuffer = new List<PawnEffect>();
+
+    public IReadOnlyList<PawnEffect> Effects => effects;
+    public event Action<PawnEffect> EffectAdded, EffectRemoved;
+
+    // One instance per effect class: applying it again stacks or refreshes it.
+    public PawnEffect AddEffect(PawnEffect effect)
+    {
+        if (effect == null || IsDead) return null;
+
+        PawnEffect existing = FindEffect(effect.GetType());
+        if (existing != null)
+        {
+            existing.Reapply();
+            return existing;
+        }
+
+        effects.Add(effect);
+        effect.Apply(this);
+        EffectAdded?.Invoke(effect);
+        return effect;
+    }
+
+    public T GetEffect<T>() where T : PawnEffect => FindEffect(typeof(T)) as T;
+    public bool HasEffect<T>() where T : PawnEffect => GetEffect<T>() != null;
+    public bool RemoveEffect<T>() where T : PawnEffect => RemoveEffect(GetEffect<T>());
+
+    public bool RemoveEffect(PawnEffect effect)
+    {
+        if (effect == null || !effects.Remove(effect)) return false;
+
+        effect.Expire();
+        EffectRemoved?.Invoke(effect);
+        return true;
+    }
+
+    public void ClearEffects()
+    {
+        for (int i = effects.Count - 1; i >= 0; i--)
+            if (i < effects.Count) RemoveEffect(effects[i]);
+    }
+
+    private PawnEffect FindEffect(Type type)
+    {
+        foreach (var effect in effects)
+            if (effect.GetType() == type) return effect;
+        return null;
+    }
+
+    private void TickEffects(float dt)
+    {
+        // A copy, because an effect may add or remove effects while ticking.
+        tickBuffer.Clear();
+        tickBuffer.AddRange(effects);
+
+        foreach (var effect in tickBuffer)
+        {
+            if (!effects.Contains(effect)) continue;
+
+            effect.Tick(dt);
+            if (effect.IsExpired) RemoveEffect(effect);
+        }
     }
     #endregion
 
@@ -166,7 +430,11 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
         ClearTargets();
     }
 
-    public void SetPriority(TargetPriority value) => priority = value;
+    public void SetPriority(TargetPriority value)
+    {
+        priority = value;
+        DropTarget(); // the next aim picks by the new priority
+    }
 
     public void SetScanRadius(float radius)
     {
@@ -174,7 +442,9 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
         ClearTargets();
     }
 
-    // Turns toward the best target. False if there is none.
+    private PawnAttribute currentAttribute;
+
+    // Turns toward the cached target. Caches a new one if there is none.
     public bool AimAtTarget()
     {
         if (!TryGetTarget(out Collider2D target)) return false;
@@ -184,12 +454,64 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
         return true;
     }
 
-    // Picks by current distance from the last scan. Scans again only when off cooldown.
+    // Keeps the cached target until it dies, is disabled or leaves the scan radius.
     public bool TryGetTarget(out Collider2D target)
+    {
+        ValidateTarget();
+        if (!HasTarget && FindTarget(out Collider2D found, out PawnAttribute other))
+            Cache(found, other);
+
+        target = CurrentTarget;
+        return target != null;
+    }
+
+    // Lock on to a specific enemy. False if it can't be targeted.
+    public bool SetTarget(Collider2D target)
+    {
+        if (target == null) return false;
+
+        PawnAttribute other = target.GetComponentInParent<Hurtbox>()?.GetAttribute();
+        if (other == null || other == attribute || !IsValidTarget(target, other)) return false;
+
+        Cache(target, other);
+        return true;
+    }
+
+    public void DropTarget()
+    {
+        CurrentTarget = null;
+        currentAttribute = null;
+        RefreshState();
+    }
+
+    // Drops the current target and picks again by priority.
+    public bool Retarget()
+    {
+        DropTarget();
+        nextScanTime = 0f;
+        return TryGetTarget(out _);
+    }
+
+    private void Cache(Collider2D target, PawnAttribute other)
+    {
+        CurrentTarget = target;
+        currentAttribute = other;
+        RefreshState();
+    }
+
+    private void ValidateTarget()
+    {
+        if (currentAttribute == null) return;
+        if (!IsValidTarget(CurrentTarget, currentAttribute)) DropTarget();
+    }
+
+    // Best enemy from the last scan. Scans again only when off cooldown.
+    private bool FindTarget(out Collider2D target, out PawnAttribute attributeFound)
     {
         if (Time.time >= nextScanTime) Scan();
 
         target = null;
+        attributeFound = null;
         float best = 0f;
 
         for (int i = 0; i < targetCount; i++)
@@ -201,10 +523,10 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
             if (target != null && !better) continue;
 
             target = targetColliders[i];
+            attributeFound = targetAttributes[i];
             best = distance;
         }
 
-        CurrentTarget = target;
         return target != null;
     }
 
@@ -219,7 +541,7 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     {
         targetCount = 0;
         nextScanTime = 0f;
-        CurrentTarget = null;
+        DropTarget();
     }
 
     public float DistanceToTarget()
@@ -280,33 +602,37 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     protected virtual void OnEnable()
     {
         attribute.Spawn();
+        attribute.OnDamageTaken += CheckDeath;
+        state = PawnState.Idle;
+        stateStartTime = Time.time;
+        lastMoveTime = float.NegativeInfinity;
+        aimLockedUntil = stunnedUntil = 0f;
+        ResetCooldowns();
         ClearTargets();
-        aimLockedUntil = 0f;
-        MoveCommanded += MoveDebug;
         TickManager.AddTick(this);
     }
 
     protected virtual void OnDisable()
     {
-        ActionId++;
         TickManager.RemoveTick(this);
-        MoveCommanded -= MoveDebug;
+        CancelAction();
+        ClearEffects(); // before Despawn, so effects can undo their bonuses
         ClearTargets();
         attribute.Despawn();
     }
     #endregion
 
     #region Tick
-    public virtual void Tick(float dt) { }
+    // Child classes that override this must call base.Tick(dt).
+    public virtual void Tick(float dt)
+    {
+        if (!IsDead) TickEffects(dt);
+        ValidateTarget();
+        UpdateState();
+    }
     #endregion
 
     #region Debug
-    private void MoveDebug(Vector2 direction)
-    {
-        if (debugMovement)
-            GFunctions.MoveThis(transform, direction, GetAttribute().Speed);
-    }
-
     // Yellow: scan range. Green: facing. Red: current target.
     protected virtual void OnDrawGizmosSelected()
     {
@@ -330,5 +656,15 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
         ForceScan();
         Debug.Log(AimAtTarget() ? $"Aimed at {CurrentTarget.name}" : "No target in range", this);
     }
+
+    [ContextMenu("Test/Toggle Debug Mode")]
+    private void TestDebugMode()
+    {
+        debugMode = !debugMode;
+        Debug.Log($"{name}: Debug Mode {(debugMode ? "ON, no cooldowns" : "OFF")}", this);
+    }
+
+    [ContextMenu("Test/Stun 2 Seconds")] private void TestStun() { if (Application.isPlaying) Stun(2f); }
+    [ContextMenu("Test/Clear Effects")] private void TestClear() { if (Application.isPlaying) ClearEffects(); }
     #endregion
 }
