@@ -18,10 +18,14 @@ public class PlayerHandler : MonoBehaviour, ITick
 
     public Pawn Controlling => controlling;
 
+    private float dashHeldTime;
+    private bool sprintRequested; // one try per key press
+
     #region Possession
     // Switch the player to another pawn. Pass null to release control.
     public void Possess(Pawn pawn)
     {
+        ResetSprint();
         SetControllerType(ControllerType.None);
         controlling = pawn;
         if (isActiveAndEnabled) TakeControl();
@@ -55,13 +59,19 @@ public class PlayerHandler : MonoBehaviour, ITick
     private void OnDisable()
     {
         TickManager.RemoveTick(this);
+        ResetSprint();
         SetControllerType(ControllerType.None);
     }
 
     public void Tick(float dt)
     {
-        if (!CanControl()) return;
+        if (!CanControl())
+        {
+            ResetSprint();
+            return;
+        }
 
+        HandleSprint(dt); // before movement, so the speed applies this frame
         HandleMovement();
         HandleCombat();
         HandleInteraction();
@@ -74,6 +84,30 @@ public class PlayerHandler : MonoBehaviour, ITick
     #endregion
 
     #region Control & Input
+    private void HandleSprint(float dt)
+    {
+        if (!IsDashHeld())
+        {
+            ResetSprint();
+            return;
+        }
+
+        dashHeldTime += dt;
+        if (sprintRequested || dashHeldTime < controlling.SprintHoldTime) return;
+
+        sprintRequested = true; // running out of stamina needs a new press
+        controlling.DeploySprint();
+    }
+
+    private void ResetSprint()
+    {
+        dashHeldTime = 0f;
+        sprintRequested = false;
+        if (controlling != null) controlling.StopSprint();
+    }
+
+    private bool IsDashHeld() => Input.GetKey(keys.DashKey) || Input.GetKey(keys.DashKey2);
+
     private void HandleMovement()
     {
         Vector2 move = GameInput.GetVector2Input();

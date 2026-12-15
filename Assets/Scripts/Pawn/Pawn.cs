@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Serialization;
-using static UnityEngine.Mesh;
 
 public enum ControllerType { None, Player, AI }
 public enum TargetPriority { Nearest, Farthest }
@@ -79,6 +78,8 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     public event Action NormalSkillDeployed;
     public event Action BurstSkillDeployed;
     public event Action DashDeployed;
+    public event Action SprintDeployed;
+    public event Action SprintEnded;
     public event Action InteractDeployed;
     public event Action<Vector2> MoveCommanded;
 
@@ -98,6 +99,23 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
         FaceDirection(direction);
         if (Dash()) DashDeployed?.Invoke();
     }
+
+    // Sprint stays on until StopSprint or empty stamina. False if it did not start.
+    public bool DeploySprint()
+    {
+        if (!CanSprint) return false;
+        IsSprinting = true;
+        SprintDeployed?.Invoke();
+        return true;
+    }
+
+    public void StopSprint()
+    {
+        if (!IsSprinting) return;
+        IsSprinting = false;
+        SprintEnded?.Invoke();
+    }
+
     public void DeployInteraction() => Deploy(PawnAction.Interact, InteractDeployed);
 
     // Ignored while casting, stunned, dead or changing state.
@@ -110,8 +128,10 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
         if (!CanMove) return;
 
         if (!IsAimLocked) FaceDirection(direction);
-        GFunctions.MoveThis(transform, direction, attribute.Speed);
+        if (IsSprinting && !HasSprintStamina) StopSprint(); // spent by something else
+        GFunctions.MoveThis(transform, direction, MoveSpeed);
         lastMoveTime = Time.time;
+        DrainSprint(Time.deltaTime); // only real movement costs stamina
         RefreshState();
         MoveCommanded?.Invoke(direction);
     }
@@ -239,6 +259,7 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
         CancelAction();
         ClearEffects();
         ClearTargets();
+        StopSprint();
         ChangeState(PawnState.Dead);
         Died?.Invoke();
     }
@@ -258,6 +279,19 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
 
     public bool CanDash => CanAct && movable && DashesLeft > 0 && HasStamina(Kit.Dash.StaminaCost);
 
+    public bool IsSprinting { get; private set; }
+    public bool CanSprint => isActiveAndEnabled && !IsDead && movable && !IsSprinting && HasSprintStamina;
+    public float SprintHoldTime => Kit.Sprint.HoldTime;
+    public float MoveSpeed => attribute.Speed * (IsSprinting ? 1f + Kit.Sprint.SpeedBonus : 1f);
+    private bool HasSprintStamina => debugMode || Stamina > 0f;
+
+    private void DrainSprint(float dt)
+    {
+        if (!IsSprinting) return;
+        SpendStamina(Kit.Sprint.StaminaPerSecond * dt);
+        if (!HasSprintStamina) StopSprint();
+    }
+
     private Vector2 moveInput;
     private float lastInputTime = float.NegativeInfinity;
     private int dashChain;
@@ -269,7 +303,10 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     }
 
     private void TickStamina(float dt)
-        => Stamina = Mathf.Min(MaxStamina, Stamina + MaxStamina / Mathf.Max(0.01f, Kit.Stamina.FullRestoreTime) * dt);
+    {
+        if (IsSprinting && IsMoving) return; // no regen while sprinting
+        Stamina = Mathf.Min(MaxStamina, Stamina + MaxStamina / Mathf.Max(0.01f, Kit.Stamina.FullRestoreTime) * dt);
+    }
 
     // Override to change how a hero dashes. False if it could not start.
     protected virtual bool Dash()
@@ -815,6 +852,7 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
         aimLockedUntil = stunnedUntil = stateChangeEndsAt = 0f;
         ResetCooldowns();
         Stamina = MaxStamina;
+        IsSprinting = false;
         dashChain = 0;
         chainResetAt = 0f;
         lastInputTime = float.NegativeInfinity;
@@ -827,6 +865,7 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
         TickManager.RemoveTick(this);
         CancelAction();
         EndIFrames();
+        StopSprint();
         ClearEffects(); // before Despawn, so effects can undo their bonuses
         ClearTargets();
         attribute.Despawn();
@@ -881,6 +920,12 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     }
 
     [ContextMenu("Test/Dash")] private void TestDash() { if (Application.isPlaying) DeployDash(); }
+    [ContextMenu("Test/Toggle Sprint")]
+    private void TestSprint()
+    {
+        if (!Application.isPlaying) return;
+        if (IsSprinting) StopSprint(); else DeploySprint();
+    }
     [ContextMenu("Test/Stun 2 Seconds")] private void TestStun() { if (Application.isPlaying) Stun(2f); }
     [ContextMenu("Test/Fill Energy")] private void TestEnergy() { if (Application.isPlaying) FillEnergy(); }
     [ContextMenu("Test/Clear Effects")] private void TestClear() { if (Application.isPlaying) ClearEffects(); }

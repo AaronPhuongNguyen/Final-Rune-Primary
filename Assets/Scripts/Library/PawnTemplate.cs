@@ -16,9 +16,10 @@ public class PawnTemplate : ScriptableObject
     public SkillData BurstSkill = new SkillData
     { Cooldown = 20f, FlatDamage = 25f, AtkScaling = 3f, EnergyCost = 60f };
 
-    [Header("Stamina & Dash")]
+    [Header("Stamina, Dash & Sprint")]
     public StaminaData Stamina = new StaminaData();
     public DashData Dash = new DashData();
+    public SprintData Sprint = new SprintData();
 
     [Header("Hit Feel")]
     public FeelData Feel = new FeelData();
@@ -76,6 +77,16 @@ public class DashData
     [Min(0f)] public float ChainCooldown = 0.5f;
     [Tooltip("Invincible for this long from the start of the dash.")]
     [Min(0f)] public float IFrameTime = 0.3f;
+}
+
+[Serializable]
+public class SprintData
+{
+    [Tooltip("How long the dash key is held before sprinting starts.")]
+    [Min(0f)] public float HoldTime = 0.5f;
+    [Min(0f)] public float StaminaPerSecond = 20f;
+    [Tooltip("0.4 = 40% faster.")]
+    [Min(0f)] public float SpeedBonus = 0.4f;
 }
 
 [Serializable]
