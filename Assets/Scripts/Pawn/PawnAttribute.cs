@@ -15,11 +15,11 @@ public class PawnAttribute
     public bool IsIronBody = false;   // refuses crowd control
 
     [Header("Base Status")]
-    public float BaseHP = 50f;
-    public float BaseATK = 5f;
-    public float BaseDEF = 0f;
-    public float BaseMDEF = 0f;
-    public float BaseSpeed = 4f;
+    public float BaseHP = 200f;
+    public float BaseATK = 10f;
+    public float BaseDEF = 5f;
+    public float BaseMDEF = 5f;
+    public float BaseSpeed = 6f;
     #endregion
 
     #region Advanced Base Values - set by code only

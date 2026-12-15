@@ -660,7 +660,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 08c924e26daf9154da8838c0ff094713, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  template: {fileID: 11400000, guid: b35d6ea3163f22f44a9b04cad3d62529, type: 2}
+  template: {fileID: 11400000, guid: baaa55480252a1d4ba92f63e72bd8517, type: 2}
   attribute:
     CurrentHP: 0
     CurrentShield: 0
@@ -711,23 +711,6 @@ MonoBehaviour:
   debugMode: 1
   logCooldowns: 1
   state: 0
-  basicCooldown: 1
-  basicScaling: 1
-  heavyCooldown: 3
-  heavyScaling: 1.25
-  normalCooldown: 12
-  normalFlat: 15
-  normalScaling: 2.4
-  swipeRadius: 1.8
-  swipeOffset: 1
-  burstCooldown: 20
-  burstFlat: 25
-  burstScaling: 3
-  thrustDistance: 4
-  thrustWidth: 1.5
-  maxStacks: 15
-  healPercent: 0.03
-  skillHitsSpendStacks: 0
 --- !u!58 &361543928
 CircleCollider2D:
   m_ObjectHideFlags: 0
