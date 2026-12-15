@@ -50,6 +50,8 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     [Header("Movement & Hits")]
     [SerializeField] private bool movable = true;
     [SerializeField, Min(0f)] protected float attackReach = 1.2f;
+    [Tooltip("Movement input is refused for this long after the state changes.")]
+    [SerializeField, Min(0f)] private float stateChangeTime = 0.3f;
 
     [Header("Debug")]
     [SerializeField] protected bool debugMode; // no cooldowns
@@ -79,7 +81,7 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     public void DeployDash() => Deploy(PawnAction.Dash, DashDeployed);
     public void DeployInteraction() => Deploy(PawnAction.Interact, InteractDeployed);
 
-    // Ignored while casting, stunned or dead.
+    // Ignored while casting, stunned, dead or changing state.
     public void CommandMove(Vector2 direction)
     {
         if (!CanMove || direction == Vector2.zero) return;
@@ -111,10 +113,11 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     public bool IsMoving => Time.time - lastMoveTime <= 0.1f;
     public bool CanAct => isActiveAndEnabled && state != PawnState.Casting
         && state != PawnState.Stunned && state != PawnState.Dead;
-    public bool CanMove => movable && CanAct;
+    public bool IsChangingState => Time.time < stateChangeEndsAt;
+    public bool CanMove => movable && CanAct && !IsChangingState; // actions are not delayed
     public float TimeInState => Time.time - stateStartTime;
 
-    private float stateStartTime, lastMoveTime = float.NegativeInfinity, stunnedUntil;
+    private float stateStartTime, lastMoveTime = float.NegativeInfinity, stunnedUntil, stateChangeEndsAt;
 
     // False if nothing changed. Only Revive can leave Dead.
     public bool SetState(PawnState next)
@@ -126,6 +129,13 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
 
     // Cancels the current action. A shorter stun never cuts a longer one.
     public void Stun(float seconds)
+    {
+        if (attribute.IsIronBody) return;
+        StunExact(seconds * (1f - Mathf.Clamp01(attribute.CCResistance)));
+    }
+
+    // Resistance already applied, used by StunEffect.
+    internal void StunExact(float seconds)
     {
         if (IsDead || seconds <= 0f) return;
 
@@ -154,9 +164,17 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
         PawnState previous = state;
         state = next;
         stateStartTime = Time.time;
+
+        // Starting and stopping to walk is exempt, or movement would lock itself.
+        if (!IsLocomotion(previous) || !IsLocomotion(next))
+            stateChangeEndsAt = Time.time + stateChangeTime;
+
         OnStateChanged(previous, next);
         StateChanged?.Invoke(previous, next);
     }
+
+    private static bool IsLocomotion(PawnState value)
+        => value == PawnState.Idle || value == PawnState.Moving;
 
     // The state to rest in when nothing forces another one.
     private PawnState FreeState()
@@ -225,7 +243,8 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
             return false;
         }
 
-        readyTimes[action] = Time.time + cooldown;
+        float reduction = Mathf.Clamp(attribute.CooldownReduction, 0f, 0.9f);
+        readyTimes[action] = Time.time + cooldown * (1f - reduction);
         SetState(PawnState.Casting);
         return true;
     }
@@ -292,14 +311,26 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     {
         if (effect == null || IsDead) return null;
 
+        if (effect.IsCrowdControl && attribute.IsIronBody) return null;
+
+        // Buffs ignore CC resistance. Debuffs are shortened by it.
+        float scale = 1f;
+        if (effect.IsDebuff)
+        {
+            scale = 1f - Mathf.Clamp01(attribute.CCResistance);
+            if (scale <= 0f) return null; // fully immune
+        }
+
         PawnEffect existing = FindEffect(effect.GetType());
         if (existing != null)
         {
+            existing.DurationScale = scale;
             existing.Reapply();
             return existing;
         }
 
         effects.Add(effect);
+        effect.DurationScale = scale;
         effect.Apply(this);
         EffectAdded?.Invoke(effect);
         return effect;
@@ -602,11 +633,12 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     protected virtual void OnEnable()
     {
         attribute.Spawn();
+        attribute.Body = transform;
         attribute.OnDamageTaken += CheckDeath;
         state = PawnState.Idle;
         stateStartTime = Time.time;
         lastMoveTime = float.NegativeInfinity;
-        aimLockedUntil = stunnedUntil = 0f;
+        aimLockedUntil = stunnedUntil = stateChangeEndsAt = 0f;
         ResetCooldowns();
         ClearTargets();
         TickManager.AddTick(this);

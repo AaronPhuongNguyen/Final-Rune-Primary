@@ -214,6 +214,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   attribute:
     CurrentHP: 0
+    CurrentShield: 0
+    IsInvincible: 0
+    IsIronBody: 0
     BaseHP: 500
     BaseATK: 5
     BaseDEF: 0
@@ -365,7 +368,7 @@ GameObject:
   - component: {fileID: 344667558}
   - component: {fileID: 344667559}
   m_Layer: 0
-  m_Name: DamagePopup
+  m_Name: Popup
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -403,8 +406,8 @@ MonoBehaviour:
   prefab: {fileID: 8167634054333020426, guid: dd02065b0c9ade149926a54a4606b759, type: 3}
   prewarm: 30
   maxActive: 100
-  normalFont: {fileID: 11400000, guid: 5bdea4d44643db04d81805291e1c15ff, type: 2}
-  critFont: {fileID: 11400000, guid: 4cbdf439fba57604e9054be4294f9a9a, type: 2}
+  normalFont: {fileID: 11400000, guid: 4cbdf439fba57604e9054be4294f9a9a, type: 2}
+  critFont: {fileID: 11400000, guid: 03f780b01b9b2e640984a49e5a44edd1, type: 2}
   normalFontSize: 36
   critFontSize: 52
   physicalColor: {r: 1, g: 0.15, b: 0.15, a: 1}
@@ -660,6 +663,9 @@ MonoBehaviour:
   template: {fileID: 11400000, guid: b35d6ea3163f22f44a9b04cad3d62529, type: 2}
   attribute:
     CurrentHP: 0
+    CurrentShield: 0
+    IsInvincible: 0
+    IsIronBody: 0
     BaseHP: 50
     BaseATK: 5
     BaseDEF: 0
@@ -699,7 +705,12 @@ MonoBehaviour:
   stopDistance: 0.6
   approachTime: 0.08
   whiffStep: 0.3
-  debugMovement: 0
+  movable: 1
+  attackReach: 1.2
+  stateChangeTime: 0.5
+  debugMode: 1
+  logCooldowns: 1
+  state: 0
   basicCooldown: 1
   basicScaling: 1
   heavyCooldown: 3
@@ -714,12 +725,9 @@ MonoBehaviour:
   burstScaling: 3
   thrustDistance: 4
   thrustWidth: 1.5
-  attackReach: 1.2
   maxStacks: 15
   healPercent: 0.03
   skillHitsSpendStacks: 0
-  debugMode: 1
-  logCooldowns: 1
 --- !u!58 &361543928
 CircleCollider2D:
   m_ObjectHideFlags: 0
@@ -918,6 +926,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   attribute:
     CurrentHP: 0
+    CurrentShield: 0
+    IsInvincible: 0
+    IsIronBody: 0
     BaseHP: 500
     BaseATK: 5
     BaseDEF: 0
@@ -1109,6 +1120,11 @@ MonoBehaviour:
   followSmoothTime: 0.15
   lagSmoothTime: 0.6
   spikeFrameTime: 0.12
+  degreesPerIntensity: 16
+  shakeFrequency: 30
+  impactColorA: {r: 1, g: 1, b: 1, a: 1}
+  impactColorB: {r: 0, g: 0, b: 0, a: 1}
+  reduceFlashing: 0
   windUpAmount: 0.15
   windUpTime: 0.6
   testFocusTarget: {fileID: 361543926}
@@ -1413,6 +1429,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   attribute:
     CurrentHP: 0
+    CurrentShield: 0
+    IsInvincible: 0
+    IsIronBody: 0
     BaseHP: 500
     BaseATK: 5
     BaseDEF: 0
@@ -1601,6 +1620,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   attribute:
     CurrentHP: 0
+    CurrentShield: 0
+    IsInvincible: 0
+    IsIronBody: 0
     BaseHP: 500
     BaseATK: 5
     BaseDEF: 0
@@ -1824,6 +1846,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   attribute:
     CurrentHP: 0
+    CurrentShield: 0
+    IsInvincible: 0
+    IsIronBody: 0
     BaseHP: 500
     BaseATK: 5
     BaseDEF: 0
@@ -2087,6 +2112,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   attribute:
     CurrentHP: 0
+    CurrentShield: 0
+    IsInvincible: 0
+    IsIronBody: 0
     BaseHP: 500
     BaseATK: 5
     BaseDEF: 0
@@ -2667,6 +2695,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   attribute:
     CurrentHP: 0
+    CurrentShield: 0
+    IsInvincible: 0
+    IsIronBody: 0
     BaseHP: 500
     BaseATK: 5
     BaseDEF: 0

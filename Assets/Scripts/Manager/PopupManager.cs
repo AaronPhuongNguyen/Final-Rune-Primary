@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 
-public class DamagePopUpManager : MonoBehaviour, ITick
+public class PopUpManager : MonoBehaviour, ITick
 {
     [Header("Canvas")]
     [Tooltip("Parent of the popups. Empty = this object, which must be inside the popup canvas.")]
@@ -51,7 +51,7 @@ public class DamagePopUpManager : MonoBehaviour, ITick
     [SerializeField] private float riseDistance = 80f;                     // canvas units
     [SerializeField] private float drift = 30f;                            // canvas units
 
-    private static DamagePopUpManager instance;
+    private static PopUpManager instance;
     private Canvas canvas;
 
     private readonly Stack<DamageVisualPop> pool = new Stack<DamageVisualPop>();
@@ -105,7 +105,7 @@ public class DamagePopUpManager : MonoBehaviour, ITick
     #endregion
 
     #region Static API
-    public static void Show(in DamageResult result, Vector3 position)
+    public static void ShowDamage(in DamageResult result, Vector3 position)
     {
         if (result.Victim == null || result.FinalDamage <= 0f) return;
         ShowDamage(result.FinalDamage, result.DamageCategory, position, result.IsCrit);

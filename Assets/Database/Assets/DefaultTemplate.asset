@@ -14,11 +14,14 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   Attributes:
     CurrentHP: 0
-    BaseHP: 1000
-    BaseATK: 12
-    BaseDEF: 30
-    BaseMDEF: 0
-    BaseSpeed: 8
+    CurrentShield: 0
+    IsInvincible: 0
+    IsIronBody: 0
+    BaseHP: 200
+    BaseATK: 10
+    BaseDEF: 5
+    BaseMDEF: 5
+    BaseSpeed: 6
     HP_Ampl:
       FlatBonus: 0
       PercentBonus: 0

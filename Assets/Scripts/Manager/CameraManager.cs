@@ -1,8 +1,10 @@
 using System;
 using System.Threading.Tasks;
 using UnityEngine;
+using UnityEngine.UI;
 
 public enum EffectWeight { Light, Medium, Heavy }
+public enum ShakeMode { Position, Rotation, Both }
 
 public class CameraManager : MonoBehaviour
 {
@@ -17,30 +19,54 @@ public class CameraManager : MonoBehaviour
     [SerializeField, Min(0f)] private float lagSmoothTime = 0.6f;
     [SerializeField, Min(0.02f)] private float spikeFrameTime = 0.12f;
 
+    [Header("Shake")]
+    [SerializeField, Min(0f)] private float degreesPerIntensity = 8f; // 0.5 intensity = 4 degrees
+    [SerializeField, Min(1f)] private float shakeFrequency = 30f;
+
+    [Header("Impact Frame")]
+    [SerializeField] private Color impactColorA = Color.white;
+    [SerializeField] private Color impactColorB = Color.black;
+    [SerializeField] private bool reduceFlashing; // accessibility: no flashes
+
     [Header("Smooth Zoom")]
     [SerializeField, Range(0f, 0.5f)] private float windUpAmount = 0.15f;
     [SerializeField, Range(0.1f, 0.9f)] private float windUpTime = 0.6f;
 
     [Header("Testing")]
-    [SerializeField] private Transform testFocusTarget;
+    [SerializeField] private Transform testFocusTarget; // also used to test the anchor
+
+    private const float MaxStep = 0.05f; // a lag spike can't skip a whole effect
 
     private static CameraManager instance;
+    public static bool Exists => instance != null && instance.isActiveAndEnabled;
 
     private Transform rig; // follow moves the rig, shake moves the camera inside it
-    private Transform focusTarget;      // permanent, until StopFocus
-    private Transform timedFocusTarget; // temporary, on top of the permanent one
-    private Vector3 followVelocity;
-    private float pauseUntil, lagUntil, spikeUntil, focusUntil, nextSpikeStep;
-    private float freezeUntil, scaleBeforeFreeze = 1f, defaultLens;
-    private bool isFrozen, isPunching;
-    private float punchRestLens;
-    private Vector2 testOffset; // fake target movement, used by the context menu
-    private int swayId;
-
-    // A new effect raises its id, which stops the older one.
-    private int followId, shakeId, flashId, zoomId, freezeId;
-    private bool isShaking;
     private Vector3 restPosition;
+    private Quaternion restRotation;
+    private int loopId;
+
+    // Follow
+    private Transform focusTarget, timedFocusTarget, anchor;
+    private Vector3 followVelocity, anchorReturn;
+    private bool anchorSmooth, isAnchored;
+    private float focusLeft, pauseLeft, lagLeft, spikeLeft, nextSpike;
+
+    // Effects
+    private float shakeStrength, shakeDuration, shakeLeft, shakeSeed;
+    private ShakeMode shakeMode;
+    private float flashDuration, flashLeft, flashPeak;
+    private float impactDuration, impactLeft;
+    private Graphic flashGraphic;
+    private Color flashBaseColor;
+    private float freezeLeft, scaleBeforeFreeze = 1f;
+    private bool isFrozen;
+
+    // Zoom: an optional first part (from -> mid), then mid -> to
+    private float zoomFrom, zoomMid, zoomTo, zoomFirst, zoomSecond, zoomTime, defaultLens, punchRestLens;
+    private bool isZooming, isPunching;
+
+    private float swayLeft, swayTime; // fake target movement for tests
+    private Vector2 testOffset;
 
     #region Unity
     private void Awake()
@@ -57,21 +83,16 @@ public class CameraManager : MonoBehaviour
         flashGroup.alpha = 0f;
         flashGroup.interactable = false;
         flashGroup.blocksRaycasts = false; // must not block attack clicks
+        flashGraphic = flashGroup.GetComponentInChildren<Graphic>();
+        if (flashGraphic != null) flashBaseColor = flashGraphic.color;
     }
 
-    private void OnEnable() => RunFollow();
+    private void OnEnable() => RunLoop();
 
     private void OnDisable()
     {
-        followId++;
-        zoomId++;
-        swayId++;
-        isPunching = false;
-        testOffset = Vector2.zero;
-        ResetTimedEffects();
-        CancelShake();
-        CancelFlash();
-        CancelFreeze(); // never leave the game frozen
+        loopId++;
+        StopAll();
     }
 
     private void OnDestroy()
@@ -85,6 +106,8 @@ public class CameraManager : MonoBehaviour
         rig.SetParent(cam.transform.parent, false);
         rig.position = cam.transform.position;
         cam.transform.SetParent(rig, true);
+        restPosition = cam.transform.localPosition;
+        restRotation = cam.transform.localRotation;
     }
     #endregion
 
@@ -107,63 +130,67 @@ public class CameraManager : MonoBehaviour
 
     public static void StopFollowing() => SetFollowTarget(null);
 
+    // Sticks the camera to another object until ReleaseCamera. Beats follow, focus and lag.
+    public static void AnchorCamera(Transform target, bool smooth = false)
+    {
+        if (!Exists || target == null || instance.rig == null) return;
+
+        if (!instance.isAnchored) instance.anchorReturn = instance.rig.position;
+        instance.anchor = target;
+        instance.anchorSmooth = smooth;
+        instance.isAnchored = true;
+        instance.followVelocity = Vector3.zero;
+    }
+
+    public static void ReleaseCamera()
+    {
+        if (instance != null) instance.Release();
+    }
+
     // Look at something else (boss, door...) until StopFocus is called.
     public static void Focus(Transform target)
     {
         if (instance == null || target == null) return;
         instance.focusTarget = target;
-        instance.timedFocusTarget = null; // replaces a running timed focus
+        instance.focusLeft = 0f; // replaces a running timed focus
     }
 
     // Temporary focus. Returns to the permanent focus or the follow target after.
     public static void FocusForSeconds(Transform target, float seconds)
     {
-        if (!Ready || target == null) return;
+        if (!Exists || target == null) return;
         instance.timedFocusTarget = target;
-        instance.focusUntil = Time.unscaledTime + seconds;
+        instance.focusLeft = seconds;
     }
 
     public static void StopFocus()
     {
         if (instance == null) return;
         instance.focusTarget = instance.timedFocusTarget = null;
-        instance.focusUntil = 0f;
+        instance.focusLeft = 0f;
     }
 
-    // The camera holds still, then catches up.
+    // A shorter call never cuts a longer effect that is already running.
     public static void PauseForSeconds(float seconds)
     {
-        if (Ready) instance.pauseUntil = Extend(instance.pauseUntil, seconds);
+        if (Exists) instance.pauseLeft = Mathf.Max(instance.pauseLeft, seconds);
     }
 
-    // The camera drags far behind the target.
     public static void FakeLagForSeconds(float seconds)
     {
-        if (Ready) instance.lagUntil = Extend(instance.lagUntil, seconds);
+        if (Exists) instance.lagLeft = Mathf.Max(instance.lagLeft, seconds);
     }
 
-    // The camera freezes and jumps in steps, like dropped frames.
     public static void FakeSpikeFrameForSeconds(float seconds)
     {
-        if (Ready) instance.spikeUntil = Extend(instance.spikeUntil, seconds);
+        if (Exists) instance.spikeLeft = Mathf.Max(instance.spikeLeft, seconds);
     }
 
-    public static void StopPause()
-    {
-        if (instance != null) instance.pauseUntil = 0f;
-    }
+    public static void StopPause() { if (instance != null) instance.pauseLeft = 0f; }
+    public static void StopFakeLag() { if (instance != null) instance.lagLeft = 0f; }
+    public static void StopSpikeFrame() { if (instance != null) instance.spikeLeft = instance.nextSpike = 0f; }
 
-    public static void StopFakeLag()
-    {
-        if (instance != null) instance.lagUntil = 0f;
-    }
-
-    public static void StopSpikeFrame()
-    {
-        if (instance != null) instance.spikeUntil = instance.nextSpikeStep = 0f;
-    }
-
-    // Cancels focus, pause, lag and spike. Keeps following.
+    // Cancels focus, pause, lag and spike. Keeps following and the anchor.
     public static void ClearFollowEffects()
     {
         StopFocus();
@@ -173,66 +200,103 @@ public class CameraManager : MonoBehaviour
     }
     #endregion
 
-    #region Game Freeze API
+    #region Effect API
     // Hit-stop: stops game time, then restores the previous time scale.
     public static void FreezeGame(float seconds)
     {
-        if (!Ready || seconds <= 0f) return;
-        if (!instance.isFrozen && Time.timeScale == 0f) return; // already paused by something else
+        if (!Exists || seconds <= 0f) return;
 
-        instance.freezeUntil = Extend(instance.freezeUntil, seconds);
-        if (!instance.isFrozen) instance.RunFreeze();
+        if (!instance.isFrozen)
+        {
+            if (Time.timeScale == 0f) return; // already paused by something else
+            instance.scaleBeforeFreeze = Time.timeScale;
+            instance.isFrozen = true;
+            Time.timeScale = 0f;
+        }
+        instance.freezeLeft = Mathf.Max(instance.freezeLeft, seconds);
     }
 
-    public static void StopFreeze()
+    public static void StopFreeze() { if (instance != null) instance.EndFreeze(); }
+
+    // A weaker shake never cuts off a stronger one.
+    public static void Shake(float intensity = 0.2f, float duration = 0.2f, ShakeMode mode = ShakeMode.Position)
     {
-        if (instance != null) instance.CancelFreeze();
-    }
-    #endregion
+        if (!Exists || instance.cam == null || duration <= 0f) return;
 
-    #region Effect API
-    public static void Shake(float intensity = 0.2f, float duration = 0.2f)
-    {
-        if (Ready && instance.cam != null) instance.RunShake(intensity, duration);
+        float current = instance.shakeLeft > 0f
+            ? instance.shakeStrength * instance.shakeLeft / instance.shakeDuration : 0f;
+        if (intensity < current) return;
+
+        instance.RestoreCamera(); // the mode may change
+        instance.shakeStrength = intensity;
+        instance.shakeDuration = instance.shakeLeft = duration;
+        instance.shakeMode = mode;
+        instance.shakeSeed = UnityEngine.Random.Range(0f, 100f);
     }
+
+    public static void StopShake() { if (instance != null) instance.EndShake(); }
 
     public static void Flash(float duration = 0.15f, float peakAlpha = 1f)
     {
-        if (Ready && instance.flashGroup != null) instance.RunFlash(duration, peakAlpha);
+        if (!Exists || instance.flashGroup == null || instance.reduceFlashing || duration <= 0f) return;
+        instance.flashDuration = instance.flashLeft = duration;
+        instance.flashPeak = peakAlpha;
+    }
+
+    public static void StopFlash() { if (instance != null) instance.EndFlash(); }
+
+    // Anime style hit: the game holds while the screen cuts between two solid colors.
+    public static void ImpactFrame(float duration = 0.1f)
+    {
+        if (!Exists || duration <= 0f) return;
+
+        FreezeGame(duration);
+        ZoomPunch(0.06f, duration * 2f);
+        if (instance.flashGroup == null || instance.reduceFlashing) return;
+        instance.impactDuration = instance.impactLeft = duration;
     }
 
     // targetSize: orthographic size (2D) or field of view (3D). Bigger means zoomed out.
-    // smooth: moves slightly the opposite way first, then snaps to the target.
+    // smooth: moves slightly the opposite way first, then rushes to the target.
     public static void Zoom(float targetSize, float duration = 0.3f, bool smooth = false)
     {
-        if (Ready && instance.cam != null) instance.RunZoom(targetSize, duration, smooth);
-    }
+        if (!Exists || instance.cam == null) return;
 
-    public static void StopShake()
-    {
-        if (instance != null) instance.CancelShake();
-    }
+        float start = instance.Lens;
+        float windUp = smooth
+            ? Mathf.Max(0.01f, start - (targetSize - start) * instance.windUpAmount) : start;
+        float first = smooth ? duration * instance.windUpTime : 0f;
 
-    public static void StopFlash()
-    {
-        if (instance != null) instance.CancelFlash();
-    }
-
-    // Keeps the current zoom level.
-    public static void StopZoom()
-    {
-        if (instance == null) return;
-        instance.zoomId++;
         instance.isPunching = false;
+        instance.StartZoom(windUp, targetSize, first, duration - first);
     }
 
     // Quick zoom in, then back. amount 0.1 = 10% closer.
     public static void ZoomPunch(float amount = 0.08f, float duration = 0.25f)
     {
-        if (Ready && instance.cam != null) instance.RunZoomPunch(amount, duration);
+        if (!Exists || instance.cam == null) return;
+
+        // Stacked punches return to the level from before the first one.
+        if (!instance.isPunching) instance.punchRestLens = instance.Lens;
+        instance.isPunching = true;
+
+        float peak = instance.punchRestLens * (1f - amount);
+        instance.StartZoom(peak, instance.punchRestLens, duration * 0.25f, duration * 0.75f);
     }
 
-    // Ready-made hit feedback: freeze, shake, flash and zoom punch together.
+    // Keeps the current zoom level.
+    public static void StopZoom()
+    {
+        if (instance != null) instance.isZooming = instance.isPunching = false;
+    }
+
+    // Returns to the zoom level the camera started with.
+    public static void ResetZoom(float duration = 0.3f, bool smooth = false)
+    {
+        if (instance != null) Zoom(instance.defaultLens, duration, smooth);
+    }
+
+    // Ready-made hit feedback.
     public static void Impact(EffectWeight weight, float multiplier = 1)
     {
         switch (weight)
@@ -251,20 +315,14 @@ public class CameraManager : MonoBehaviour
 
             case EffectWeight.Heavy:
                 FreezeGame(0.16f * multiplier);
-                Shake(0.6f * multiplier, 0.45f * multiplier);
+                Shake(0.6f * multiplier, 0.45f * multiplier, ShakeMode.Both);
                 Flash(0.25f * multiplier, 0.75f * multiplier);
                 ZoomPunch(0.14f * multiplier, 0.45f * multiplier);
                 break;
         }
     }
 
-    // Returns to the zoom level the camera started with.
-    public static void ResetZoom(float duration = 0.3f, bool smooth = false)
-    {
-        if (instance != null) Zoom(instance.defaultLens, duration, smooth);
-    }
-
-    // Stops every effect. The follow target stays.
+    // Stops every effect. The follow target and the anchor stay.
     public static void StopAllEffects()
     {
         ClearFollowEffects();
@@ -273,331 +331,143 @@ public class CameraManager : MonoBehaviour
         StopZoom();
         StopFreeze();
     }
-
-    private static bool Ready => instance != null && instance.isActiveAndEnabled;
     #endregion
 
-    #region Context Menu Tests
-    // Play mode only: right-click the component header, then choose Test.
-
-    // Impact
-    [ContextMenu("Test/Impact/1 Light")]
-    private void TestImpactLight() => Test(() => Impact(EffectWeight.Light));
-    [ContextMenu("Test/Impact/2 Medium")]
-    private void TestImpactMedium() => Test(() => Impact(EffectWeight.Medium));
-    [ContextMenu("Test/Impact/3 Heavy")]
-    private void TestImpactHeavy() => Test(() => Impact(EffectWeight.Heavy));
-
-    // Shake
-    [ContextMenu("Test/Shake/1 Light")]
-    private void TestShakeLight() => Test(() => Shake(0.08f, 0.15f));
-    [ContextMenu("Test/Shake/2 Medium")]
-    private void TestShakeMedium() => Test(() => Shake(0.25f, 0.3f));
-    [ContextMenu("Test/Shake/3 Heavy")]
-    private void TestShakeHeavy() => Test(() => Shake(0.7f, 0.6f));
-
-    // Flash
-    [ContextMenu("Test/Flash/1 Light")]
-    private void TestFlashLight() => Test(() => Flash(0.1f, 0.25f), flashGroup);
-    [ContextMenu("Test/Flash/2 Medium")]
-    private void TestFlashMedium() => Test(() => Flash(0.2f, 0.55f), flashGroup);
-    [ContextMenu("Test/Flash/3 Heavy")]
-    private void TestFlashHeavy() => Test(() => Flash(0.5f, 1f), flashGroup);
-
-    // Zoom Punch
-    [ContextMenu("Test/Zoom Punch/1 Light")]
-    private void TestPunchLight() => Test(() => ZoomPunch(0.04f, 0.2f));
-    [ContextMenu("Test/Zoom Punch/2 Medium")]
-    private void TestPunchMedium() => Test(() => ZoomPunch(0.1f, 0.35f));
-    [ContextMenu("Test/Zoom Punch/3 Heavy")]
-    private void TestPunchHeavy() => Test(() => ZoomPunch(0.22f, 0.6f));
-
-    // Smooth Zoom Out
-    [ContextMenu("Test/Smooth Zoom Out/1 Light")]
-    private void TestZoomOutLight() => TestZoomOut(1.15f, 0.4f);
-    [ContextMenu("Test/Smooth Zoom Out/2 Medium")]
-    private void TestZoomOutMedium() => TestZoomOut(1.35f, 0.6f);
-    [ContextMenu("Test/Smooth Zoom Out/3 Heavy")]
-    private void TestZoomOutHeavy() => TestZoomOut(1.7f, 0.9f);
-
-    // Freeze
-    [ContextMenu("Test/Freeze/1 Light")]
-    private void TestFreezeLight() => Test(() => FreezeGame(0.05f));
-    [ContextMenu("Test/Freeze/2 Medium")]
-    private void TestFreezeMedium() => Test(() => FreezeGame(0.2f));
-    [ContextMenu("Test/Freeze/3 Heavy")]
-    private void TestFreezeHeavy() => Test(() => FreezeGame(0.8f));
-
-    // Pause
-    [ContextMenu("Test/Pause/1 Light")]
-    private void TestPauseLight() => TestFollow(() => PauseForSeconds(0.3f), 0.3f);
-    [ContextMenu("Test/Pause/2 Medium")]
-    private void TestPauseMedium() => TestFollow(() => PauseForSeconds(0.8f), 0.8f);
-    [ContextMenu("Test/Pause/3 Heavy")]
-    private void TestPauseHeavy() => TestFollow(() => PauseForSeconds(2f), 2f);
-
-    // Fake Lag
-    [ContextMenu("Test/Fake Lag/1 Light")]
-    private void TestLagLight() => TestFollow(() => FakeLagForSeconds(0.3f), 0.3f);
-    [ContextMenu("Test/Fake Lag/2 Medium")]
-    private void TestLagMedium() => TestFollow(() => FakeLagForSeconds(0.8f), 0.8f);
-    [ContextMenu("Test/Fake Lag/3 Heavy")]
-    private void TestLagHeavy() => TestFollow(() => FakeLagForSeconds(2f), 2f);
-
-    // Spike Frame
-    [ContextMenu("Test/Spike Frame/1 Light")]
-    private void TestSpikeLight() => TestFollow(() => FakeSpikeFrameForSeconds(0.3f), 0.3f);
-    [ContextMenu("Test/Spike Frame/2 Medium")]
-    private void TestSpikeMedium() => TestFollow(() => FakeSpikeFrameForSeconds(0.8f), 0.8f);
-    [ContextMenu("Test/Spike Frame/3 Heavy")]
-    private void TestSpikeHeavy() => TestFollow(() => FakeSpikeFrameForSeconds(2f), 2f);
-
-    // Focus and cleanup
-    [ContextMenu("Test/Focus/For 2 Seconds")]
-    private void TestFocusTimed() => Test(() => FocusForSeconds(testFocusTarget, 2f), testFocusTarget);
-    [ContextMenu("Test/Focus/Permanent")]
-    private void TestFocusPermanent() => Test(() => Focus(testFocusTarget), testFocusTarget);
-    [ContextMenu("Test/Focus/Stop")]
-    private void TestFocusStop() => Test(StopFocus);
-    [ContextMenu("Test/Reset Zoom")]
-    private void TestResetZoom() => Test(() => ResetZoom());
-    [ContextMenu("Test/Stop All")]
-    private void TestStopAll() => StopEverything();
-
-    // The short delay lets frames resume after the menu closes,
-    // otherwise short effects can end before you see them.
-    private void Test(Action effect, UnityEngine.Object required)
+    #region Loop
+    // One loop drives everything, using unscaled time so it runs during hit-stop.
+    private async void RunLoop()
     {
-        if (required == null)
+        int id = ++loopId;
+        while (this != null && Application.isPlaying && isActiveAndEnabled && id == loopId)
         {
-            Debug.LogWarning("CameraManager: assign the flash group or test focus target first.", this);
-            return;
-        }
-        Test(effect);
-    }
-
-    private async void Test(Action effect)
-    {
-        if (!Application.isPlaying)
-        {
-            Debug.LogWarning("CameraManager: enter Play mode to test effects.", this);
-            return;
-        }
-        await Task.Delay(300);
-        if (this != null && Application.isPlaying) effect();
-    }
-
-    private void TestZoomOut(float multiplier, float duration) => Test(async () =>
-    {
-        Zoom(defaultLens * multiplier, duration, smooth: true);
-        int id = zoomId;
-        await Task.Delay((int)((duration + 0.8f) * 1000));
-        if (this != null && Application.isPlaying && id == zoomId) ResetZoom(duration);
-    });
-
-    // Sways the camera goal left and right, so follow effects show on a still target.
-    private void TestFollow(Action effect, float seconds) => Test(async () =>
-    {
-        if (followTarget == null)
-        {
-            Debug.LogWarning("CameraManager: set a follow target first.", this);
-            return;
-        }
-
-        int id = ++swayId;
-        float total = seconds + 2f;
-        bool applied = false;
-
-        await Animate(total, () => id == swayId, t =>
-        {
-            float time = t * total;
-            testOffset = new Vector2(Mathf.Sin(time * 4f) * 2f, 0f);
-
-            if (applied || time < 0.8f) return;
-            applied = true;
-            effect();
-        });
-
-        if (this != null && id == swayId) testOffset = Vector2.zero;
-    });
-
-    private void StopEverything()
-    {
-        swayId++;
-        testOffset = Vector2.zero;
-        StopAllEffects();
-    }
-    #endregion
-
-    #region Follow
-    private async void RunFollow()
-    {
-        int id = ++followId;
-        while (this != null && Application.isPlaying && isActiveAndEnabled && id == followId)
-        {
-            FollowStep();
+            try
+            {
+                Step(Mathf.Min(Time.unscaledDeltaTime, MaxStep));
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e, this); // the camera keeps running
+            }
             await Task.Yield();
         }
     }
 
-    private void FollowStep()
+    private void Step(float dt)
     {
-        float now = Time.unscaledTime;
-        float dt = Time.unscaledDeltaTime;
-        // Priority: timed focus, permanent focus, follow target.
-        Transform target = now < focusUntil && timedFocusTarget != null ? timedFocusTarget
-            : focusTarget != null ? focusTarget
-            : followTarget;
+        if (dt <= 0f) return;
 
-        if (rig == null || target == null || dt <= 0f) return;
+        StepSway(dt);
+        StepFollow(dt);
+        StepShake(dt);
+        StepOverlay(dt);
+        StepZoom(dt);
 
-        if (now < pauseUntil)
+        if (isFrozen && (freezeLeft -= dt) <= 0f) EndFreeze();
+    }
+
+    private void StepFollow(float dt)
+    {
+        if (rig == null) return;
+
+        if (isAnchored)
         {
-            followVelocity = Vector3.zero;
+            if (anchor == null) { Release(); return; } // the anchor was destroyed
+            Vector3 goal = new Vector3(anchor.position.x, anchor.position.y, rig.position.z);
+            rig.position = anchorSmooth ? Damp(goal, followSmoothTime, dt) : goal;
             return;
         }
 
-        if (now < spikeUntil)
+        if (focusLeft > 0f) focusLeft -= dt;
+        if (lagLeft > 0f) lagLeft -= dt;
+        if (spikeLeft > 0f) spikeLeft -= dt;
+
+        // Priority: timed focus, permanent focus, follow target.
+        Transform target = focusLeft > 0f && timedFocusTarget != null ? timedFocusTarget
+            : focusTarget != null ? focusTarget
+            : followTarget;
+
+        if (pauseLeft > 0f)
         {
-            if (now < nextSpikeStep) return;
-            nextSpikeStep = now + spikeFrameTime;
+            pauseLeft -= dt;
+            followVelocity = Vector3.zero;
+            return;
+        }
+        if (target == null) return;
+
+        if (spikeLeft > 0f)
+        {
+            if ((nextSpike -= dt) > 0f) return;
+            nextSpike = spikeFrameTime;
             rig.position = GoalFor(target);
             followVelocity = Vector3.zero;
             return;
         }
 
-        float smoothTime = now < lagUntil ? lagSmoothTime : followSmoothTime;
-        rig.position = Vector3.SmoothDamp(rig.position, GoalFor(target), ref followVelocity,
-            smoothTime, Mathf.Infinity, dt);
+        rig.position = Damp(GoalFor(target), lagLeft > 0f ? lagSmoothTime : followSmoothTime, dt);
     }
 
-    // Keeps the rig's own depth.
-    private Vector3 GoalFor(Transform target)
-        => new Vector3(target.position.x + followOffset.x + testOffset.x,
-            target.position.y + followOffset.y + testOffset.y, rig.position.z);
-
-    // The follow target and permanent focus are kept.
-    private void ResetTimedEffects()
+    private void StepShake(float dt)
     {
-        pauseUntil = lagUntil = spikeUntil = focusUntil = nextSpikeStep = 0f;
-        timedFocusTarget = null;
-        followVelocity = Vector3.zero;
+        if (shakeLeft <= 0f) return;
+        if ((shakeLeft -= dt) <= 0f) { EndShake(); return; }
+
+        float strength = shakeStrength * (shakeLeft / shakeDuration);
+        float t = shakeSeed + (shakeDuration - shakeLeft) * shakeFrequency;
+
+        if (shakeMode != ShakeMode.Rotation)
+            cam.transform.localPosition = restPosition + new Vector3(Noise(t, 0f), Noise(t, 10f), 0f) * strength;
+
+        if (shakeMode != ShakeMode.Position)
+            cam.transform.localRotation = restRotation
+                * Quaternion.Euler(0f, 0f, Noise(t, 20f) * strength * degreesPerIntensity);
     }
 
-    // A shorter call never cuts a longer effect that is already running.
-    private static float Extend(float until, float seconds)
-        => Mathf.Max(until, Time.unscaledTime + seconds);
-    #endregion
-
-    #region Effects
-    private async void RunShake(float intensity, float duration)
+    private void StepOverlay(float dt)
     {
-        int id = ++shakeId;
-        if (!isShaking) restPosition = cam.transform.localPosition;
-        isShaking = true;
+        if (flashGroup == null) return;
+        if (flashLeft > 0f) flashLeft -= dt;
 
-        await Animate(duration, () => id == shakeId, t =>
+        if (impactLeft > 0f)
         {
-            Vector2 offset = UnityEngine.Random.insideUnitCircle * (intensity * (1f - t));
-            cam.transform.localPosition = restPosition + (Vector3)offset;
-        });
+            if ((impactLeft -= dt) > 0f)
+            {
+                flashGroup.alpha = 1f;
+                if (flashGraphic != null)
+                    flashGraphic.color = impactLeft > impactDuration * 0.5f ? impactColorA : impactColorB;
+                return;
+            }
+            RestoreFlashColor();
+            flashGroup.alpha = 0f;
+        }
 
-        if (this != null && id == shakeId) CancelShake();
+        if (flashDuration <= 0f) return;
+        flashGroup.alpha = flashPeak * Mathf.Clamp01(flashLeft / flashDuration);
+        if (flashLeft <= 0f) flashDuration = 0f;
     }
 
-    private void CancelShake()
+    private void StepZoom(float dt)
     {
-        shakeId++;
-        if (isShaking && cam != null) cam.transform.localPosition = restPosition;
-        isShaking = false;
-    }
+        if (!isZooming) return;
+        zoomTime += dt;
 
-    private async void RunFlash(float duration, float peakAlpha)
-    {
-        int id = ++flashId;
-        flashGroup.alpha = peakAlpha;
-
-        await Animate(duration, () => id == flashId,
-            t => flashGroup.alpha = Mathf.Lerp(peakAlpha, 0f, t));
-    }
-
-    private void CancelFlash()
-    {
-        flashId++;
-        if (flashGroup != null) flashGroup.alpha = 0f;
-    }
-
-    private async void RunFreeze()
-    {
-        int id = ++freezeId;
-        isFrozen = true;
-        scaleBeforeFreeze = Time.timeScale;
-        Time.timeScale = 0f;
-
-        while (this != null && Application.isPlaying && id == freezeId
-               && Time.unscaledTime < freezeUntil)
-            await Task.Yield();
-
-        if (this != null && id == freezeId) CancelFreeze();
-    }
-
-    private void CancelFreeze()
-    {
-        freezeId++;
-        freezeUntil = 0f;
-        if (!isFrozen) return;
-
-        isFrozen = false;
-        Time.timeScale = scaleBeforeFreeze;
-    }
-
-    private async void RunZoomPunch(float amount, float duration)
-    {
-        int id = ++zoomId;
-        Func<bool> isCurrent = () => id == zoomId;
-
-        // Stacked punches return to the level from before the first one.
-        if (!isPunching) punchRestLens = Lens;
-        isPunching = true;
-
-        float from = Lens;
-        float peak = punchRestLens * (1f - amount);
-        await Animate(duration * 0.25f, isCurrent,
-            t => Lens = Mathf.Lerp(from, peak, 1f - (1f - t) * (1f - t)));
-
-        if (this == null || !isCurrent()) return;
-
-        await Animate(duration * 0.75f, isCurrent,
-            t => Lens = Mathf.Lerp(peak, punchRestLens, Mathf.SmoothStep(0f, 1f, t)));
-
-        if (this != null && isCurrent()) isPunching = false;
-    }
-
-    private async void RunZoom(float target, float duration, bool smooth)
-    {
-        int id = ++zoomId;
-        isPunching = false;
-        Func<bool> isCurrent = () => id == zoomId;
-        float start = Lens;
-
-        if (!smooth)
+        if (zoomTime < zoomFirst)
         {
-            await Animate(duration, isCurrent,
-                t => Lens = Mathf.Lerp(start, target, Mathf.SmoothStep(0f, 1f, t)));
+            Lens = Mathf.Lerp(zoomFrom, zoomMid, Mathf.SmoothStep(0f, 1f, zoomTime / zoomFirst));
             return;
         }
 
-        // 1. Wind up: ease a bit away from the target.
-        float windUp = Mathf.Max(0.01f, start - (target - start) * windUpAmount);
-        await Animate(duration * windUpTime, isCurrent,
-            t => Lens = Mathf.Lerp(start, windUp, Mathf.SmoothStep(0f, 1f, t)));
+        float t = zoomSecond > 0f ? Mathf.Clamp01((zoomTime - zoomFirst) / zoomSecond) : 1f;
+        Lens = Mathf.Lerp(zoomMid, zoomTo, Mathf.SmoothStep(0f, 1f, t));
+        if (t >= 1f) isZooming = isPunching = false;
+    }
 
-        if (this == null || !isCurrent()) return;
-
-        // 2. Release: rush to the target and slow down at the end.
-        float from = Lens;
-        await Animate(duration * (1f - windUpTime), isCurrent,
-            t => Lens = Mathf.Lerp(from, target, 1f - Mathf.Pow(1f - t, 3f)));
+    // Sways the camera goal, so follow effects show on a still target.
+    private void StepSway(float dt)
+    {
+        if (swayLeft <= 0f) return;
+        swayLeft -= dt;
+        swayTime += dt;
+        testOffset = swayLeft > 0f ? new Vector2(Mathf.Sin(swayTime * 4f) * 2f, 0f) : Vector2.zero;
     }
     #endregion
 
@@ -612,24 +482,131 @@ public class CameraManager : MonoBehaviour
         }
     }
 
-    // One step per frame, t goes from 0 to 1. Unscaled time, so hit-stop doesn't freeze it.
-    private async Task Animate(float duration, Func<bool> isCurrent, Action<float> apply)
+    private void StartZoom(float mid, float to, float first, float second)
     {
-        if (duration <= 0f)
-        {
-            apply(1f);
-            return;
-        }
+        zoomFrom = Lens;
+        zoomMid = mid;
+        zoomTo = to;
+        zoomFirst = first;
+        zoomSecond = second;
+        zoomTime = 0f;
+        isZooming = true;
+    }
 
-        float elapsed = 0f;
-        while (elapsed < duration)
-        {
-            await Task.Yield();
-            if (this == null || !Application.isPlaying || !isActiveAndEnabled || !isCurrent()) return;
+    // -1 to 1, smooth and random looking.
+    private static float Noise(float x, float y) => Mathf.PerlinNoise(x, y) * 2f - 1f;
 
-            elapsed += Time.unscaledDeltaTime;
-            apply(Mathf.Clamp01(elapsed / duration));
-        }
+    private Vector3 Damp(Vector3 goal, float smoothTime, float dt)
+        => Vector3.SmoothDamp(rig.position, goal, ref followVelocity, smoothTime, Mathf.Infinity, dt);
+
+    // Keeps the rig's own depth.
+    private Vector3 GoalFor(Transform target)
+        => new Vector3(target.position.x + followOffset.x + testOffset.x,
+            target.position.y + followOffset.y + testOffset.y, rig.position.z);
+
+    private void Release()
+    {
+        if (!isAnchored) return;
+        isAnchored = false;
+        anchor = null;
+        followVelocity = Vector3.zero;
+
+        // With nothing to follow, go back to where the camera was.
+        if (followTarget == null && focusTarget == null && rig != null) rig.position = anchorReturn;
+    }
+
+    private void RestoreCamera()
+    {
+        if (cam == null || rig == null) return;
+        cam.transform.localPosition = restPosition;
+        cam.transform.localRotation = restRotation;
+    }
+
+    private void EndShake()
+    {
+        shakeLeft = 0f;
+        RestoreCamera();
+    }
+
+    private void RestoreFlashColor()
+    {
+        if (flashGraphic != null) flashGraphic.color = flashBaseColor;
+    }
+
+    private void EndFlash()
+    {
+        flashLeft = flashDuration = impactLeft = 0f;
+        RestoreFlashColor();
+        if (flashGroup != null) flashGroup.alpha = 0f;
+    }
+
+    private void EndFreeze()
+    {
+        freezeLeft = 0f;
+        if (!isFrozen) return;
+
+        isFrozen = false;
+        Time.timeScale = scaleBeforeFreeze;
+    }
+
+    private void StopAll()
+    {
+        swayLeft = 0f;
+        testOffset = Vector2.zero;
+        pauseLeft = lagLeft = spikeLeft = focusLeft = nextSpike = 0f;
+        isZooming = isPunching = false;
+        Release();
+        EndShake();
+        EndFlash();
+        EndFreeze(); // never leave the game frozen
+    }
+    #endregion
+
+    #region Context Menu Tests
+    // Play mode only: right-click the component header, then choose Test.
+    [ContextMenu("Test/Impact/1 Light")] private void T1() => Impact(EffectWeight.Light);
+    [ContextMenu("Test/Impact/2 Medium")] private void T2() => Impact(EffectWeight.Medium);
+    [ContextMenu("Test/Impact/3 Heavy")] private void T3() => Impact(EffectWeight.Heavy);
+    [ContextMenu("Test/Impact Frame/1 Light")] private void T4() => ImpactFrame(0.06f);
+    [ContextMenu("Test/Impact Frame/2 Medium")] private void T5() => ImpactFrame(0.12f);
+    [ContextMenu("Test/Impact Frame/3 Heavy")] private void T6() => ImpactFrame(0.22f);
+
+    [ContextMenu("Test/Shake Position/1 Light")] private void T7() => Shake(0.08f, 0.15f);
+    [ContextMenu("Test/Shake Position/2 Medium")] private void T8() => Shake(0.25f, 0.3f);
+    [ContextMenu("Test/Shake Position/3 Heavy")] private void T9() => Shake(0.7f, 0.6f);
+    [ContextMenu("Test/Shake Rotation/1 Light")] private void T10() => Shake(0.1f, 0.15f, ShakeMode.Rotation);
+    [ContextMenu("Test/Shake Rotation/2 Medium")] private void T11() => Shake(0.3f, 0.3f, ShakeMode.Rotation);
+    [ContextMenu("Test/Shake Rotation/3 Heavy")] private void T12() => Shake(0.8f, 0.6f, ShakeMode.Rotation);
+    [ContextMenu("Test/Shake Both/1 Light")] private void T13() => Shake(0.1f, 0.15f, ShakeMode.Both);
+    [ContextMenu("Test/Shake Both/2 Medium")] private void T14() => Shake(0.3f, 0.3f, ShakeMode.Both);
+    [ContextMenu("Test/Shake Both/3 Heavy")] private void T15() => Shake(0.8f, 0.6f, ShakeMode.Both);
+
+    [ContextMenu("Test/Flash/1 Light")] private void T16() => Flash(0.1f, 0.25f);
+    [ContextMenu("Test/Flash/2 Medium")] private void T17() => Flash(0.2f, 0.55f);
+    [ContextMenu("Test/Flash/3 Heavy")] private void T18() => Flash(0.5f, 1f);
+    [ContextMenu("Test/Zoom Punch/1 Light")] private void T19() => ZoomPunch(0.04f, 0.2f);
+    [ContextMenu("Test/Zoom Punch/2 Medium")] private void T20() => ZoomPunch(0.1f, 0.35f);
+    [ContextMenu("Test/Zoom Punch/3 Heavy")] private void T21() => ZoomPunch(0.22f, 0.6f);
+    [ContextMenu("Test/Smooth Zoom Out")] private void T22() => Zoom(defaultLens * 1.35f, 0.6f, true);
+    [ContextMenu("Test/Reset Zoom")] private void T23() => ResetZoom();
+
+    [ContextMenu("Test/Freeze/1 Light")] private void T24() => FreezeGame(0.05f);
+    [ContextMenu("Test/Freeze/2 Medium")] private void T25() => FreezeGame(0.2f);
+    [ContextMenu("Test/Freeze/3 Heavy")] private void T26() => FreezeGame(0.8f);
+
+    [ContextMenu("Test/Pause")] private void T27() { Sway(); PauseForSeconds(1f); }
+    [ContextMenu("Test/Fake Lag")] private void T28() { Sway(); FakeLagForSeconds(2f); }
+    [ContextMenu("Test/Spike Frame")] private void T29() { Sway(); FakeSpikeFrameForSeconds(2f); }
+
+    [ContextMenu("Test/Anchor")] private void T30() => AnchorCamera(testFocusTarget, true);
+    [ContextMenu("Test/Release")] private void T31() => ReleaseCamera();
+    [ContextMenu("Test/Focus 2 Seconds")] private void T32() => FocusForSeconds(testFocusTarget, 2f);
+    [ContextMenu("Test/Stop All")] private void T33() { swayLeft = 0f; testOffset = Vector2.zero; ReleaseCamera(); StopAllEffects(); }
+
+    private void Sway()
+    {
+        swayLeft = 3f;
+        swayTime = 0f;
     }
     #endregion
 }

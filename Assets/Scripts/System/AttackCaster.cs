@@ -19,15 +19,61 @@ public static class AttackCaster
             Victim = victim
         };
 
+        if (victim.IsInvincible) return result; // FinalDamage stays 0
+
         GFunctions.CalculateDamage(ref result, type, attacker, victim);
 
-        // Listeners may change FinalDamage (crit, shield, etc.)
+        // Listeners may change FinalDamage (shield passives, extra effects, etc.)
         attacker?.OnDealDamage?.Invoke(ref result);
         victim.OnTakeDamage?.Invoke(ref result);
 
-        victim.DecreaseHP(result.FinalDamage);
-        if (hitPoint.HasValue) DamagePopUpManager.Show(result, hitPoint.Value);
+        float dealt = victim.TakeDamage(result.FinalDamage);
+        if (hitPoint.HasValue) PopUpManager.ShowDamage(result, hitPoint.Value);
+        ApplyLifesteal(attacker, type, dealt);
         return result;
+    }
+    #endregion
+
+    #region Support
+    // Returns the HP really restored. The healer's efficiency applies; healer can be null.
+    public static float HealCaster(PawnAttribute healer, PawnAttribute target, float amount,
+        Vector3? hitPoint = null)
+    {
+        if (target == null || !target.IsAlive || amount <= 0f) return 0f;
+
+        float before = target.CurrentHP;
+        target.IncreaseHP(amount * (1f + (healer?.HealingEfficiency ?? 0f)));
+        float healed = target.CurrentHP - before; // 0 at full HP
+
+        if (healed > 0f)
+        {
+            if (hitPoint == null && target.Body != null) hitPoint = target.Body.position;
+            if (hitPoint.HasValue) PopUpManager.ShowHeal(healed, hitPoint.Value);
+        }
+        return healed;
+    }
+
+    // Returns the shield added.
+    public static float ShieldCaster(PawnAttribute caster, PawnAttribute target, float amount)
+    {
+        if (target == null || !target.IsAlive || amount <= 0f) return 0f;
+
+        float before = target.CurrentShield;
+        target.IncreaseShield(amount * (1f + (caster?.ShieldingEfficiency ?? 0f)));
+        return target.CurrentShield - before;
+    }
+
+    private static void ApplyLifesteal(PawnAttribute attacker, DamageType type, float dealt)
+    {
+        if (attacker == null || dealt <= 0f) return;
+
+        float ratio = type switch
+        {
+            DamageType.Physical => attacker.PhysicalLifesteal,
+            DamageType.Magical => attacker.MagicalLifesteal,
+            _ => 0f
+        };
+        if (ratio > 0f) HealCaster(attacker, attacker, dealt * ratio);
     }
     #endregion
 
@@ -115,7 +161,7 @@ public struct DamageResult
     public float RawDamage;
     public float FinalDamage;
     public DamageType DamageCategory;
-    public bool IsCrit; // set by an OnDealDamage listener
+    public bool IsCrit; // rolled in GFunctions.CalculateDamage
 
     public PawnAttribute Attacker;
     public PawnAttribute Victim;

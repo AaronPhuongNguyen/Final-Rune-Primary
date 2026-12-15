@@ -1,6 +1,8 @@
 using System;
 using UnityEngine;
 
+public enum PawnEffectType { Buff, Debuff }
+
 [Serializable]
 public class PawnEffect
 {
@@ -12,6 +14,9 @@ public class PawnEffect
     protected float currentStack;
     #endregion
 
+    public virtual bool IsCrowdControl => false;
+    public bool IsDebuff => Configs.Type == PawnEffectType.Debuff;
+    public float DurationScale { get; set; } = 1f; // set by Pawn (CC resistance)
     public float DurationLeft => durationLeft;
     public float Stacks => currentStack;
     public bool IsPermanent => Configs.MaxDuration <= 0f;
@@ -21,7 +26,7 @@ public class PawnEffect
     public virtual void Apply(Pawn pawn)
     {
         owner = pawn;
-        durationLeft = Configs.MaxDuration;
+        durationLeft = Configs.MaxDuration * DurationScale;
         currentStack = 1;
         OnStackChanged();
     }
@@ -29,7 +34,7 @@ public class PawnEffect
     // Applied again: adds a stack if possible, and always refreshes the duration.
     public virtual void Reapply()
     {
-        durationLeft = Configs.MaxDuration;
+        durationLeft = Mathf.Max(durationLeft, Configs.MaxDuration * DurationScale);
         if (!Configs.CanStack || currentStack >= Configs.MaxStack) return;
 
         currentStack++;
@@ -49,6 +54,7 @@ public class PawnEffect
 [Serializable]
 public class PawnEffectConfig
 {
+    public PawnEffectType Type = PawnEffectType.Buff;
     public bool CanStack = false;
     public int MaxStack = 1;
     public float MaxDuration; // 0 or less = permanent

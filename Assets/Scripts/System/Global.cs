@@ -80,21 +80,60 @@ public static class GFunctions
     #region Combat Calculation
     private const float DefenseEfficiencyThreshold = 60f;
 
+    // armour -> attacker bonuses -> victim reductions -> crit. Attacker can be null.
     public static void CalculateDamage(ref DamageResult info, DamageType type,
         PawnAttribute attacker, PawnAttribute victim)
     {
-        float defense = Mathf.Max(0f, FinalDefense(type, attacker, victim));
-        float multiplier = DefenseEfficiencyThreshold / (DefenseEfficiencyThreshold + defense);
-        info.FinalDamage = Mathf.Max(0f, info.RawDamage) * multiplier;
+        float armour = FinalDefense(type, attacker, victim);
+        float damage = Mathf.Max(0f, info.RawDamage)
+            * DefenseEfficiencyThreshold / (DefenseEfficiencyThreshold + armour);
+
+        if (attacker != null)
+        {
+            float typeBonus = type switch
+            {
+                DamageType.Physical => attacker.PhysicalDamageBonus,
+                DamageType.Magical => attacker.MagicalDamageBonus,
+                _ => 0f
+            };
+            damage *= Mathf.Max(0f, 1f + typeBonus) * Mathf.Max(0f, 1f + attacker.DamageBonus);
+        }
+
+        float resistance = type switch
+        {
+            DamageType.Physical => victim.PhysicalResistance,
+            DamageType.Magical => victim.MagicalResistance,
+            _ => 0f
+        };
+        damage *= Mathf.Max(0f, 1f - resistance) * Mathf.Max(0f, 1f - victim.DamageReduction);
+
+        info.IsCrit = attacker != null && RNG.GetFloat(0f, 1f) < attacker.CritRate;
+        if (info.IsCrit) damage *= attacker.CritDamage;
+
+        info.FinalDamage = damage;
     }
 
-    // In the future, attacker is used for Armour Penetration.
+    // Real Armour = Armour * (1 - Pen%) - Pen Flat, never below 0.
     private static float FinalDefense(DamageType type, PawnAttribute attacker, PawnAttribute victim)
-        => type switch
+    {
+        float armour, percent = 0f, flat = 0f;
+
+        switch (type)
         {
-            DamageType.Physical => victim.DEF,
-            DamageType.Magical => victim.MDEF,
-            _ => 0f // True and Anomaly ignore defense
-        };
+            case DamageType.Physical:
+                armour = victim.DEF;
+                if (attacker != null) { percent = attacker.PhysicalPen_Percent; flat = attacker.PhysicalPen_Flat; }
+                break;
+
+            case DamageType.Magical:
+                armour = victim.MDEF;
+                if (attacker != null) { percent = attacker.MagicalPen_Percent; flat = attacker.MagicalPen_Flat; }
+                break;
+
+            default: return 0f; // True and Anomaly ignore armour
+        }
+
+        return Mathf.Max(0f, armour * (1f - Mathf.Clamp01(percent)) - flat);
+    }
     #endregion
 }

@@ -118,11 +118,7 @@ public class Nolan : Pawn
         if (Stacks <= 0) return;
         Stacks--;
 
-        float before = attribute.CurrentHP;
-        attribute.IncreaseHP(attribute.HP_Max * healPercent);
-
-        float healed = attribute.CurrentHP - before; // 0 at full HP
-        if (healed > 0f) DamagePopUpManager.ShowHeal(healed, transform.position);
+        AttackCaster.HealCaster(attribute, attribute, attribute.HP_Max * healPercent);
         TriggerCorePassive();
     }
     #endregion
