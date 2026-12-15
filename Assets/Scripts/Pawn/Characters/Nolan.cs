@@ -2,25 +2,11 @@ using UnityEngine;
 
 public class Nolan : Pawn
 {
-    [Header("Basic Attack")]
-    [SerializeField] private float basicCooldown = 1f;
-    [SerializeField] private float basicScaling = 1f;      // 100% ATK
-
-    [Header("Heavy Attack")]
-    [SerializeField] private float heavyCooldown = 3f;
-    [SerializeField] private float heavyScaling = 1.25f;   // 125% ATK
-
-    [Header("Normal Skill - Swipe")]
-    [SerializeField] private float normalCooldown = 12f;
-    [SerializeField] private float normalFlat = 15f;
-    [SerializeField] private float normalScaling = 2.4f;
+    [Header("Normal Skill - Swipe shape")]
     [SerializeField] private float swipeRadius = 1.8f;
     [SerializeField] private float swipeOffset = 1f;
 
-    [Header("Burst Skill - Thrust")]
-    [SerializeField] private float burstCooldown = 20f;
-    [SerializeField] private float burstFlat = 25f;
-    [SerializeField] private float burstScaling = 3f;
+    [Header("Burst Skill - Thrust shape")]
     [SerializeField] private float thrustDistance = 4f;
     [SerializeField] private float thrustWidth = 1.5f;
 
@@ -55,28 +41,27 @@ public class Nolan : Pawn
     }
     #endregion
 
-    #region Kit
-    private void BasicAttack() => Perform(PawnAction.BasicAttack, basicCooldown, target =>
+    #region Kit (numbers come from the template)
+    private void BasicAttack() => Perform(PawnAction.BasicAttack, target =>
     {
-        if (!Strike(target, attribute.ATK * basicScaling)) return;
+        if (!Strike(PawnAction.BasicAttack, target)) return;
         CameraManager.Shake(0.04f, 0.08f); // super light
         SpendStack();
     });
 
-    private void HeavyAttack() => Perform(PawnAction.HeavyAttack, heavyCooldown, target =>
+    private void HeavyAttack() => Perform(PawnAction.HeavyAttack, target =>
     {
-        if (!Strike(target, attribute.ATK * heavyScaling)) return;
+        if (!Strike(PawnAction.HeavyAttack, target)) return;
         CameraManager.Impact(EffectWeight.Light);
         SpendStack();
     });
 
     private void NormalSkill()
     {
-        bool started = Perform(PawnAction.NormalSkill, normalCooldown, _ =>
+        bool started = Perform(PawnAction.NormalSkill, _ =>
         {
-            var results = AttackCaster.CircleAoE(attribute, normalFlat + attribute.ATK * normalScaling,
-                DamageType.Physical, PointAhead(swipeOffset), swipeRadius, EnemyLayer);
-            SkillLanded(results, EffectWeight.Medium);
+            if (HitCircle(PawnAction.NormalSkill, PointAhead(swipeOffset), swipeRadius))
+                SkillLanded(EffectWeight.Medium);
         });
 
         if (started) GainStack();
@@ -87,14 +72,13 @@ public class Nolan : Pawn
         Vector2 from = Position;
 
         // Without a target it still thrusts the full distance.
-        bool started = Perform(PawnAction.BurstSkill, burstCooldown, _ =>
+        bool started = Perform(PawnAction.BurstSkill, _ =>
         {
             // Everything along the path, plus the strike at the end, is hit once.
             Vector2 to = PointAhead(attackReach);
             Vector2 size = new Vector2(Vector2.Distance(from, to), thrustWidth);
-            var results = AttackCaster.BoxAoE(attribute, burstFlat + attribute.ATK * burstScaling,
-                DamageType.Physical, (from + to) * 0.5f, size, DirectionAngle, EnemyLayer);
-            SkillLanded(results, EffectWeight.Heavy);
+            if (HitBox(PawnAction.BurstSkill, (from + to) * 0.5f, size, DirectionAngle))
+                SkillLanded(EffectWeight.Heavy);
         }, thrustDistance);
 
         if (!started) return;
@@ -102,9 +86,8 @@ public class Nolan : Pawn
         CameraManager.FakeLagForSeconds(0.25f); // camera trails behind the thrust
     }
 
-    private void SkillLanded(System.Collections.Generic.List<DamageResult> results, EffectWeight weight)
+    private void SkillLanded(EffectWeight weight)
     {
-        if (!HasHit(results)) return;
         CameraManager.Impact(weight);
         if (skillHitsSpendStacks) SpendStack();
     }

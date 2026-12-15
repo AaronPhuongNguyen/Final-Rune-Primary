@@ -61,6 +61,15 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     public virtual PawnTemplate Template => template;
     public virtual PawnAttribute GetAttribute() => attribute;
 
+    // The template's kit, or the default values when none is assigned.
+    private static PawnTemplate fallbackKit;
+    public PawnTemplate Kit => template != null ? template
+        : fallbackKit != null ? fallbackKit
+        : fallbackKit = ScriptableObject.CreateInstance<PawnTemplate>();
+
+    // For child classes with their own template type. Null if it is another type.
+    protected T TemplateAs<T>() where T : PawnTemplate => Kit as T;
+
     #region Commands
     // Controllers (player, AI) call the methods, child classes listen to the events.
     public event Action CorePassiveTriggered;
@@ -231,8 +240,8 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     public bool IsReady(PawnAction action) => GetCooldownLeft(action) <= 0f;
     public void ResetCooldowns() => readyTimes.Clear();
 
-    // Checks state and cooldown, then enters Casting.
-    protected bool TryCast(PawnAction action, float cooldown)
+    // Checks state, cooldown and energy, pays the cost, then enters Casting.
+    protected bool TryCast(PawnAction action)
     {
         if (!CanAct) return false;
 
@@ -243,8 +252,16 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
             return false;
         }
 
-        float reduction = Mathf.Clamp(attribute.CooldownReduction, 0f, 0.9f);
-        readyTimes[action] = Time.time + cooldown * (1f - reduction);
+        if (!HasEnergy(action))
+        {
+            if (logCooldowns)
+                Debug.Log($"{name}: {action} needs energy ({Energy:0}/{GetEnergyCost(action):0})", this);
+            return false;
+        }
+
+        if (!debugMode) attribute.TrySpendEnergy(GetEnergyCost(action));
+        readyTimes[action] = Time.time + GetCooldown(action);
+        attribute.GainEnergy(GetSkill(action)?.EnergyOnCast ?? 0f);
         SetState(PawnState.Casting);
         return true;
     }
@@ -255,13 +272,29 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     }
     #endregion
 
+    #region Skill Data
+    public float Energy => attribute.CurrentEnergy;
+    public float EnergyPercent => attribute.CurrentEnergy / PawnAttribute.MaxEnergy;
+
+    public SkillData GetSkill(PawnAction action) => Kit.GetSkill(action);
+    public float GetEnergyCost(PawnAction action) => GetSkill(action)?.EnergyCost ?? 0f;
+    public bool HasEnergy(PawnAction action) => debugMode || Energy >= GetEnergyCost(action);
+    public bool CanCast(PawnAction action) => CanAct && IsReady(action) && HasEnergy(action);
+    public float GetDamage(PawnAction action) => GetSkill(action)?.GetDamage(attribute.ATK) ?? 0f;
+
+    // Cooldown after cooldown reduction.
+    public float GetCooldown(PawnAction action)
+        => (GetSkill(action)?.Cooldown ?? 0f) * (1f - Mathf.Clamp(attribute.CooldownReduction, 0f, 0.9f));
+
+    public void FillEnergy() => attribute.CurrentEnergy = PawnAttribute.MaxEnergy;
+    #endregion
+
     #region Hero Actions
     // The base of every hero kit: cooldown -> approach -> onHit -> free again.
     // whiffDistance: how far to slide without a target. False if it could not start.
-    protected bool Perform(PawnAction action, float cooldown, Action<Collider2D> onHit,
-        float? whiffDistance = null)
+    protected bool Perform(PawnAction action, Action<Collider2D> onHit, float? whiffDistance = null)
     {
-        if (!TryCast(action, cooldown)) return false;
+        if (!TryCast(action)) return false;
         RunAction(onHit, whiffDistance ?? whiffStep);
         return true;
     }
@@ -294,6 +327,42 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
         DamageResult result = AttackCaster.Caster(attribute, victim, damage, type, target.bounds.center);
         return result.Victim != null && result.FinalDamage > 0f;
     }
+
+    // These use the skill's damage and give its energy. True if anything was hit.
+    protected bool Strike(PawnAction action, Collider2D target)
+    {
+        SkillData skill = GetSkill(action);
+        if (skill == null || !Strike(target, GetDamage(action), skill.DamageType)) return false;
+
+        GainHitEnergy(skill, 1);
+        return true;
+    }
+
+    protected bool HitCircle(PawnAction action, Vector2 center, float radius)
+    {
+        SkillData skill = GetSkill(action);
+        return skill != null && Reward(skill, AttackCaster.CircleAoE(
+            attribute, GetDamage(action), skill.DamageType, center, radius, enemyLayer));
+    }
+
+    protected bool HitBox(PawnAction action, Vector2 center, Vector2 size, float angle)
+    {
+        SkillData skill = GetSkill(action);
+        return skill != null && Reward(skill, AttackCaster.BoxAoE(
+            attribute, GetDamage(action), skill.DamageType, center, size, angle, enemyLayer));
+    }
+
+    private bool Reward(SkillData skill, List<DamageResult> results)
+    {
+        int hits = 0;
+        foreach (var result in results)
+            if (result.Victim != null && result.FinalDamage > 0f) hits++;
+
+        GainHitEnergy(skill, hits);
+        return hits > 0;
+    }
+
+    private void GainHitEnergy(SkillData skill, int hits) => attribute.GainEnergy(skill.EnergyPerHit * hits);
 
     protected static bool HasHit(List<DamageResult> results)
         => results.Exists(r => r.Victim != null && r.FinalDamage > 0f);
@@ -697,6 +766,7 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     }
 
     [ContextMenu("Test/Stun 2 Seconds")] private void TestStun() { if (Application.isPlaying) Stun(2f); }
+    [ContextMenu("Test/Fill Energy")] private void TestEnergy() { if (Application.isPlaying) FillEnergy(); }
     [ContextMenu("Test/Clear Effects")] private void TestClear() { if (Application.isPlaying) ClearEffects(); }
     #endregion
 }

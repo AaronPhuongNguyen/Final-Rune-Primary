@@ -410,8 +410,8 @@ MonoBehaviour:
   critFont: {fileID: 11400000, guid: 03f780b01b9b2e640984a49e5a44edd1, type: 2}
   normalFontSize: 36
   critFontSize: 52
-  physicalColor: {r: 1, g: 0.15, b: 0.15, a: 1}
-  magicalColor: {r: 0.5, g: 0.34901965, b: 1, a: 1}
+  physicalColor: {r: 1, g: 0.15, b: 0, a: 1}
+  magicalColor: {r: 0.4, g: 0.2, b: 1, a: 1}
   trueColor: {r: 1, g: 1, b: 1, a: 1}
   anomalyColor: {r: 0.5, g: 0.5, b: 0.5, a: 1}
   healColor: {r: 0.15, g: 1, b: 0.2, a: 1}
@@ -707,7 +707,7 @@ MonoBehaviour:
   whiffStep: 0.3
   movable: 1
   attackReach: 1.2
-  stateChangeTime: 0.5
+  stateChangeTime: 0.3
   debugMode: 1
   logCooldowns: 1
   state: 0
