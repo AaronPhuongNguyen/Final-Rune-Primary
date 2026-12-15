@@ -1,0 +1,93 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3e44b0e7153f71045941aaf17104bb2d, type: 3}
+  m_Name: NolanTemplate
+  m_EditorClassIdentifier: 
+  Attributes:
+    CurrentHP: 0
+    CurrentShield: 0
+    IsInvincible: 0
+    IsIronBody: 0
+    BaseHP: 50
+    BaseATK: 5
+    BaseDEF: 0
+    BaseMDEF: 0
+    BaseSpeed: 4
+    HP_Ampl:
+      FlatBonus: 0
+      PercentBonus: 0
+      TotalBonus: 0
+    ATK_Ampl:
+      FlatBonus: 0
+      PercentBonus: 0
+      TotalBonus: 0
+    DEF_Ampl:
+      FlatBonus: 0
+      PercentBonus: 0
+      TotalBonus: 0
+    MDEF_Ampl:
+      FlatBonus: 0
+      PercentBonus: 0
+      TotalBonus: 0
+    Speed_Ampl:
+      FlatBonus: 0
+      PercentBonus: 0
+      TotalBonus: 0
+  BasicAttack:
+    Cooldown: 1
+    FlatDamage: 0
+    AtkScaling: 1
+    DamageType: 0
+    EnergyCost: 0
+    EnergyOnCast: 0
+    EnergyPerHit: 3
+  HeavyAttack:
+    Cooldown: 3
+    FlatDamage: 0
+    AtkScaling: 1.25
+    DamageType: 0
+    EnergyCost: 0
+    EnergyOnCast: 0
+    EnergyPerHit: 5
+  NormalSkill:
+    Cooldown: 12
+    FlatDamage: 15
+    AtkScaling: 2.4
+    DamageType: 0
+    EnergyCost: 0
+    EnergyOnCast: 5
+    EnergyPerHit: 8
+  BurstSkill:
+    Cooldown: 20
+    FlatDamage: 25
+    AtkScaling: 3
+    DamageType: 0
+    EnergyCost: 60
+    EnergyOnCast: 0
+    EnergyPerHit: 0
+  AttackFeel:
+    BasicShakeFirst: 0.04
+    BasicShakeSecond: 0.08
+    HeavyImpact: 0
+  Swipe:
+    Radius: 1.8
+    Offset: 1
+    Impact: 1
+  Thrust:
+    Distance: 4
+    Width: 1.5
+    Impact: 2
+    CameraLagSeconds: 0.25
+  CorePassive:
+    MaxStacks: 5
+    HealPercent: 0.03
+    SkillHitsSpendStacks: 1
