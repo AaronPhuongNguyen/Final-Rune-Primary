@@ -41,3 +41,15 @@ TagManager:
   - name: Default
     uniqueID: 0
     locked: 0
+  - name: Ground
+    uniqueID: 2059284273
+    locked: 0
+  - name: Shadow
+    uniqueID: 1658048377
+    locked: 0
+  - name: Unit
+    uniqueID: 528803723
+    locked: 0
+  - name: VFX
+    uniqueID: 3109497595
+    locked: 0

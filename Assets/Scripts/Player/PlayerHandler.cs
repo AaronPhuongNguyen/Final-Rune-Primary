@@ -13,6 +13,15 @@ public class PlayerHandler : MonoBehaviour, ITick
     [Header("Targeting")]
     [SerializeField] private LayerMask enemyLayer;
 
+    [Header("Spawning")]
+    [Tooltip("Spawned here. Without one, the position of this object is used.")]
+    [SerializeField] private Transform spawnPoint;
+    [Tooltip("Spawned pawns go under this object. Empty = scene root.")]
+    [SerializeField] private Transform spawnParent;
+    [Tooltip("Spawned and controlled when the game starts with nothing to control.")]
+    [SerializeField] private Pawn startingPrefab;
+    [SerializeField] private bool followWithCamera = true;
+
     [Header("Bindings")]
     [SerializeField] private KeyMapBinding keys = new KeyMapBinding();
 
@@ -49,7 +58,61 @@ public class PlayerHandler : MonoBehaviour, ITick
     }
     #endregion
 
+    #region Spawning
+    private Vector3 SpawnPosition => spawnPoint != null ? spawnPoint.position : transform.position;
+
+    // Creates a pawn from a prefab and makes sure it is active. It is not controlled.
+    // Good for allies and summons. Null if there was nothing to spawn.
+    public Pawn SpawnPawn(Pawn prefab, Vector3? position = null, Quaternion? rotation = null,
+        Transform parent = null)
+    {
+        if (prefab == null)
+        {
+            Debug.LogWarning($"{name}: no Pawn prefab to spawn.", this);
+            return null;
+        }
+
+        Pawn pawn = Instantiate(prefab, position ?? SpawnPosition, rotation ?? Quaternion.identity,
+            parent != null ? parent : spawnParent);
+        if (pawn == null) return null;
+
+        if (!pawn.gameObject.activeSelf) pawn.gameObject.SetActive(true); // an inactive prefab stays inactive
+        if (!pawn.enabled) pawn.enabled = true;
+        return pawn;
+    }
+
+    // Spawns a pawn, then the player controls it. replaceCurrent destroys the pawn controlled before.
+    public Pawn SpawnAndPossess(Pawn prefab, Vector3? position = null, bool replaceCurrent = false)
+    {
+        Pawn previous = controlling;
+
+        Pawn pawn = SpawnPawn(prefab, position);
+        if (pawn == null) return null;
+
+        Possess(pawn);
+        if (followWithCamera) CameraManager.SetFollowTarget(pawn.transform, true);
+
+        if (replaceCurrent && previous != null && previous != pawn) Destroy(previous.gameObject);
+        return pawn;
+    }
+
+    // Controls a pawn that is already in the scene, with the same camera follow.
+    public bool PossessAndFollow(Pawn pawn)
+    {
+        if (pawn == null) return false;
+
+        Possess(pawn);
+        if (followWithCamera) CameraManager.SetFollowTarget(pawn.transform, true);
+        return true;
+    }
+    #endregion
+
     #region Unity & Tick
+    private void Start()
+    {
+        if (controlling == null && startingPrefab != null) SpawnAndPossess(startingPrefab);
+    }
+
     private void OnEnable()
     {
         TakeControl();

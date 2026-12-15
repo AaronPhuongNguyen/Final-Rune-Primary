@@ -6,6 +6,7 @@ using UnityEngine.Serialization;
 
 public enum ControllerType { None, Player, AI }
 public enum TargetPriority { Nearest, Farthest }
+public enum Facing { Right, Left }
 
 [Flags]
 public enum PawnAction
@@ -62,10 +63,13 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     public virtual PawnAttribute GetAttribute() => attribute;
 
     // The template's kit, or the default values when none is assigned.
-    private static PawnTemplate fallbackKit;
+    private PawnTemplate fallbackKit;
     public PawnTemplate Kit => template != null ? template
         : fallbackKit != null ? fallbackKit
-        : fallbackKit = ScriptableObject.CreateInstance<PawnTemplate>();
+        : fallbackKit = CreateFallbackKit();
+
+    // Child classes with their own template type return their own defaults here.
+    protected virtual PawnTemplate CreateFallbackKit() => ScriptableObject.CreateInstance<PawnTemplate>();
 
     // For child classes with their own template type. Null if it is another type.
     protected T TemplateAs<T>() where T : PawnTemplate => Kit as T;
@@ -96,7 +100,7 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     public void DeployDash(Vector2 direction)
     {
         if (!CanDash) return;
-        FaceDirection(direction);
+        TurnTo(direction);
         if (Dash()) DashDeployed?.Invoke();
     }
 
@@ -127,7 +131,7 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
         lastInputTime = Time.time;
         if (!CanMove) return;
 
-        if (!IsAimLocked) FaceDirection(direction);
+        if (!IsAimLocked) TurnTo(direction);
         if (IsSprinting && !HasSprintStamina) StopSprint(); // spent by something else
         GFunctions.MoveThis(transform, direction, MoveSpeed);
         lastMoveTime = Time.time;
@@ -190,6 +194,8 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     public void CancelAction()
     {
         ActionId++;
+        pendingHit = null;
+        pendingTarget = null;
         if (IsCasting) EndCast();
     }
 
@@ -429,39 +435,134 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
         => CanAct && IsReady(action) && HasEnergy(action) && HasStamina(GetStaminaCost(action));
     public float GetDamage(PawnAction action) => GetSkill(action)?.GetDamage(attribute.ATK) ?? 0f;
 
-    // Cooldown after cooldown reduction.
+    // Cooldown after cooldown reduction. Attack speed also shortens Basic and Heavy.
     public float GetCooldown(PawnAction action)
-        => (GetSkill(action)?.Cooldown ?? 0f) * (1f - Mathf.Clamp(attribute.CooldownReduction, 0f, 0.9f));
+    {
+        float cooldown = (GetSkill(action)?.Cooldown ?? 0f) * (1f - Mathf.Clamp(attribute.CooldownReduction, 0f, 0.9f));
+        if ((action & (PawnAction.BasicAttack | PawnAction.HeavyAttack)) != 0) cooldown /= AttackSpeedMultiplier;
+        return cooldown;
+    }
+
+    // 1 = normal. 1.3 = 30% faster. Also handy as the animator speed of attack clips.
+    public float AttackSpeedMultiplier => Mathf.Max(0.1f, 1f + attribute.AttackSpeed);
 
     public void FillEnergy() => attribute.CurrentEnergy = PawnAttribute.MaxEnergy;
     #endregion
 
     #region Hero Actions
-    // The base of every hero kit: cooldown -> approach -> onHit -> free again.
-    // whiffDistance: how far to slide without a target. False if it could not start.
-    protected bool Perform(PawnAction action, Action<Collider2D> onHit, float? whiffDistance = null)
+    // The base of every hero kit: cooldown -> approach -> hit -> free again.
+    // whiffDistance: how far to slide without a target. approachSeconds: how long the approach takes.
+    // maxTravel: the furthest the approach goes. False if it could not start.
+    protected bool Perform(PawnAction action, Action<Collider2D> onHit, float? whiffDistance = null,
+        float? approachSeconds = null, float maxTravel = Mathf.Infinity)
     {
         if (!TryCast(action)) return false;
-        RunAction(onHit, whiffDistance ?? whiffStep);
+        RunAction(action, onHit, true, whiffDistance ?? whiffStep, approachSeconds, maxTravel);
         return true;
     }
 
-    private async void RunAction(Action<Collider2D> onHit, float whiffDistance)
+    // Same, for skills that stay where they are (buffs, self casts). onHit gets no target.
+    protected bool PerformInPlace(PawnAction action, Action onHit)
+    {
+        if (!TryCast(action)) return false;
+        RunAction(action, _ => onHit?.Invoke(), false, 0f, null, 0f);
+        return true;
+    }
+
+    // The hit waits here until the animation calls AnimHit, or until its HitDelay passes.
+    private Action<Collider2D> pendingHit;
+    private Collider2D pendingTarget;
+    private int castId;
+
+    private async void RunAction(PawnAction action, Action<Collider2D> onHit, bool approach,
+        float whiffDistance, float? approachSeconds, float maxTravel)
     {
         int id = ActionId;
-        TryGetTarget(out Collider2D target);
+        int cast = ++castId;
+        pendingHit = null;
 
-        bool arrived = await (target != null ? ApproachTarget(target) : SlideForward(whiffDistance));
+        Collider2D target = null;
+        bool arrived = true;
+
+        if (approach)
+        {
+            TryGetTarget(out target);
+            arrived = await (target != null
+                ? ApproachTarget(target, maxTravel, approachSeconds)
+                : SlideForward(Mathf.Min(whiffDistance, maxTravel), approachSeconds));
+        }
+        else
+        {
+            await Task.Yield(); // the same timing as an approach
+            if (this == null || !Application.isPlaying) return;
+        }
+
         if (id != ActionId) return; // cancelled by stun, death or disable
+        if (!arrived) { EndCast(); return; }
+
+        pendingHit = onHit;
+        pendingTarget = target;
+
+        if (Kit.Anim.DrivenByAnimation)
+        {
+            // The animation calls AnimHit and AnimEnd. The timeout only frees a pawn whose clip never does.
+            if (await WaitSeconds(Kit.Anim.Timeout, id, cast)) AnimEnd();
+            return;
+        }
+
+        SkillData skill = GetSkill(action);
+        float hitDelay = skill?.HitDelay ?? 0f;
+        float duration = skill?.Duration ?? 0f;
+
+        if (!await WaitSeconds(hitDelay, id, cast)) return;
+        AnimHit();
+        if (!await WaitSeconds(Mathf.Max(0f, duration - hitDelay), id, cast)) return;
+        AnimEnd();
+    }
+
+    // Waits in game time (still during hit-stop). False if the action was cancelled or already ended.
+    private async Task<bool> WaitSeconds(float seconds, int id, int cast)
+    {
+        float elapsed = 0f;
+        while (elapsed < seconds)
+        {
+            await Task.Yield();
+            if (this == null || !Application.isPlaying || id != ActionId || cast != castId) return false;
+            elapsed += Time.deltaTime;
+        }
+        return id == ActionId && cast == castId;
+    }
+
+    // ANIMATION EVENTS: add these names to a keyframe of an attack or skill clip.
+    // They must stay public and the Animator must be on the same GameObject as the pawn.
+    // AnimHit: the frame the action lands. Runs the hit once.
+    public void AnimHit()
+    {
+        if (pendingHit == null) return;
+
+        Action<Collider2D> hit = pendingHit;
+        Collider2D target = pendingTarget;
+        pendingHit = null;
+        pendingTarget = null;
 
         try
         {
-            if (arrived) onHit?.Invoke(target);
+            hit(target);
         }
-        finally
+        catch (Exception e)
         {
-            EndCast(); // an error in a kit must not leave the pawn stuck
+            Debug.LogException(e, this); // an error in a kit must not leave the pawn stuck
         }
+    }
+
+    // AnimEnd: the last frame of the action. The pawn is free again.
+    public void AnimEnd()
+    {
+        if (!IsCasting) return;
+
+        AnimHit();  // a clip that skipped its hit frame still deals the hit
+        castId++;   // stops the timers of this action
+        EndCast();
     }
 
     // Single target hit within attackReach.
@@ -595,25 +696,68 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     #endregion
 
     #region Direction
+    // Direction is the aim (any angle), used by dashes, slides and hit shapes.
+    // Facing is only Right or Left, for the sprite. A pawn holding a target always faces it.
     public Vector2 Direction { get; private set; } = Vector2.right;
+    public Facing Facing { get; private set; } = Facing.Right;
     public event Action<Vector2> DirectionChanged;
+    public event Action<Facing> FacingChanged;
 
     public float DirectionAngle => Mathf.Atan2(Direction.y, Direction.x) * Mathf.Rad2Deg;
-    public bool IsFacingRight => Direction.x >= 0f;
+    public bool IsFacingRight => Facing == Facing.Right;
     public bool IsAimLocked => Time.time < aimLockedUntil;
     private float aimLockedUntil;
 
+    // Turns the aim and the side. Actions use this, because they look at what they hit.
     public void FaceDirection(Vector2 direction)
     {
         if (direction == Vector2.zero) return;
-        direction.Normalize();
-        if (direction == Direction) return;
+        direction = direction.normalized;
 
-        Direction = direction;
-        DirectionChanged?.Invoke(Direction);
+        SetAim(direction);
+        FaceSide(direction.x);
     }
 
     public void FacePoint(Vector2 point) => FaceDirection(point - Position);
+
+    public void SetFacing(Facing facing)
+    {
+        if (Facing == facing) return;
+        Facing = facing;
+        FacingChanged?.Invoke(facing);
+    }
+
+    // Picks the side from a horizontal offset. Straight up or down keeps the current side.
+    public void FaceSide(float x)
+    {
+        if (Mathf.Abs(x) < 0.01f) return;
+        SetFacing(x > 0f ? Facing.Right : Facing.Left);
+    }
+
+    // Looks at the current target. False if there is none.
+    public bool FaceTarget()
+    {
+        if (!HasTarget) return false;
+        FaceSide(CurrentTarget.bounds.center.x - Position.x);
+        return true;
+    }
+
+    // Movement and dash turn the aim, but a pawn holding a target keeps looking at it.
+    private void TurnTo(Vector2 direction)
+    {
+        if (direction == Vector2.zero) return;
+        direction = direction.normalized;
+
+        SetAim(direction);
+        if (!HasTarget) FaceSide(direction.x);
+    }
+
+    private void SetAim(Vector2 direction)
+    {
+        if (direction == Direction) return;
+        Direction = direction;
+        DirectionChanged?.Invoke(Direction);
+    }
 
     // A point in front of the pawn, handy as the 'to' of AttackCaster.
     public Vector2 PointAhead(float distance) => Position + Direction * distance;
@@ -628,20 +772,22 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
 
     // Child classes call this after their own checks, so a skill on cooldown never slides.
     // maxTravel limits the distance, e.g. for a short range attack.
-    protected Task<bool> ApproachTarget(Collider2D target, float maxTravel = Mathf.Infinity)
+    // seconds: how long the slide takes, approachTime when empty (use a longer one for a leap).
+    protected Task<bool> ApproachTarget(Collider2D target, float maxTravel = Mathf.Infinity, float? seconds = null)
     {
-        if (target == null) return SlideForward(Mathf.Min(whiffStep, maxTravel));
+        if (target == null) return SlideForward(Mathf.Min(whiffStep, maxTravel), seconds);
 
         FacePoint(target.bounds.center);
         float gap = Mathf.Max(0f, DistanceTo(target) - stopDistance);
-        return SlideForward(Mathf.Min(gap * approachRatio, maxTravel));
+        return SlideForward(Mathf.Min(gap * approachRatio, maxTravel), seconds);
     }
 
     // Slides along Direction and waits for it. False if cancelled or the pawn died.
-    protected async Task<bool> SlideForward(float distance)
+    protected async Task<bool> SlideForward(float distance, float? seconds = null)
     {
         int id = ActionId;
-        GFunctions.MoveThis(transform, Direction, distance / approachTime, MoveType.Slide, distance);
+        float time = Mathf.Max(0.02f, seconds ?? approachTime);
+        GFunctions.MoveThis(transform, Direction, distance / time, MoveType.Slide, distance);
 
         float elapsed = 0f;
         do
@@ -650,7 +796,7 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
             if (this == null || !Application.isPlaying || id != ActionId) return false;
             elapsed += Time.deltaTime; // stays still during hit-stop
         }
-        while (elapsed < approachTime);
+        while (elapsed < time);
 
         return attribute.IsAlive;
     }
@@ -856,6 +1002,8 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
         lastMoveTime = float.NegativeInfinity;
         aimLockedUntil = stunnedUntil = stateChangeEndsAt = 0f;
         ResetCooldowns();
+        pendingHit = null;
+        castId++;
         Stamina = MaxStamina;
         IsSprinting = false;
         dashChain = 0;
@@ -889,6 +1037,7 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
         }
         ValidateTarget();
         UpdateState();
+        if (!IsDead) FaceTarget(); // in combat, look at the target
     }
     #endregion
 

@@ -33,6 +33,7 @@ public class PawnAttribute
     [NonSerialized] public float BaseHealingEfficiency = 0f;
     [NonSerialized] public float BaseShieldingEfficiency = 0f;
     [NonSerialized] public float BaseEnergyRegenEfficiency = 0f;
+    [NonSerialized] public float BaseAttackSpeed = 0f;
     [NonSerialized] public float BaseCCResistance = 0f;
     [NonSerialized] public float BasePhysicalLifesteal = 0f;
     [NonSerialized] public float BaseMagicalLifesteal = 0f;
@@ -75,6 +76,7 @@ public class PawnAttribute
     public float HealingEfficiency => CalculateFinalValue(BaseHealingEfficiency, HealingEfficiency_Ampl); // bonus to healing given
     public float ShieldingEfficiency => CalculateFinalValue(BaseShieldingEfficiency, ShieldingEfficiency_Ampl); // bonus to shields given
     public float EnergyRegenEfficiency => CalculateFinalValue(BaseEnergyRegenEfficiency, EnergyRegenEfficiency_Ampl); // bonus to energy gained
+    public float AttackSpeed => CalculateFinalValue(BaseAttackSpeed, AttackSpeed_Ampl); // 0.3 = Basic and Heavy are 30% faster
     public float CCResistance => CalculateFinalValue(BaseCCResistance, CCResistance_Ampl); // 1 = immune
 
     // Lifesteal
@@ -112,6 +114,7 @@ public class PawnAttribute
     [NonSerialized] public AttributeAmplification HealingEfficiency_Ampl = new AttributeAmplification();
     [NonSerialized] public AttributeAmplification ShieldingEfficiency_Ampl = new AttributeAmplification();
     [NonSerialized] public AttributeAmplification EnergyRegenEfficiency_Ampl = new AttributeAmplification();
+    [NonSerialized] public AttributeAmplification AttackSpeed_Ampl = new AttributeAmplification();
     [NonSerialized] public AttributeAmplification CCResistance_Ampl = new AttributeAmplification();
     [NonSerialized] public AttributeAmplification PhysicalLifesteal_Ampl = new AttributeAmplification();
     [NonSerialized] public AttributeAmplification MagicalLifesteal_Ampl = new AttributeAmplification();
@@ -219,6 +222,7 @@ public class PawnAttribute
         HealingEfficiency_Ampl = new AttributeAmplification();
         ShieldingEfficiency_Ampl = new AttributeAmplification();
         EnergyRegenEfficiency_Ampl = new AttributeAmplification();
+        AttackSpeed_Ampl = new AttributeAmplification();
         CCResistance_Ampl = new AttributeAmplification();
         PhysicalLifesteal_Ampl = new AttributeAmplification();
         MagicalLifesteal_Ampl = new AttributeAmplification();
@@ -257,6 +261,7 @@ public class PawnAttribute
         copy.HealingEfficiency_Ampl = HealingEfficiency_Ampl.Clone();
         copy.ShieldingEfficiency_Ampl = ShieldingEfficiency_Ampl.Clone();
         copy.EnergyRegenEfficiency_Ampl = EnergyRegenEfficiency_Ampl.Clone();
+        copy.AttackSpeed_Ampl = AttackSpeed_Ampl.Clone();
         copy.CCResistance_Ampl = CCResistance_Ampl.Clone();
         copy.PhysicalLifesteal_Ampl = PhysicalLifesteal_Ampl.Clone();
         copy.MagicalLifesteal_Ampl = MagicalLifesteal_Ampl.Clone();

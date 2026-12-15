@@ -562,190 +562,6 @@ MonoBehaviour:
   spread: {x: 30, y: 15}
   riseDistance: 80
   drift: 30
---- !u!1 &361543924
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 361543926}
-  - component: {fileID: 361543925}
-  - component: {fileID: 361543927}
-  - component: {fileID: 361543928}
-  m_Layer: 6
-  m_Name: PawnDemo
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!212 &361543925
-SpriteRenderer:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 361543924}
-  m_Enabled: 1
-  m_CastShadows: 0
-  m_ReceiveShadows: 0
-  m_DynamicOccludee: 1
-  m_StaticShadowCaster: 0
-  m_MotionVectors: 1
-  m_LightProbeUsage: 1
-  m_ReflectionProbeUsage: 1
-  m_RayTracingMode: 0
-  m_RayTraceProcedural: 0
-  m_RenderingLayerMask: 1
-  m_RendererPriority: 0
-  m_Materials:
-  - {fileID: 2100000, guid: a97c105638bdf8b4a8650670310a4cd3, type: 2}
-  m_StaticBatchInfo:
-    firstSubMesh: 0
-    subMeshCount: 0
-  m_StaticBatchRoot: {fileID: 0}
-  m_ProbeAnchor: {fileID: 0}
-  m_LightProbeVolumeOverride: {fileID: 0}
-  m_ScaleInLightmap: 1
-  m_ReceiveGI: 1
-  m_PreserveUVs: 0
-  m_IgnoreNormalsForChartDetection: 0
-  m_ImportantGI: 0
-  m_StitchLightmapSeams: 1
-  m_SelectedEditorRenderState: 0
-  m_MinimumChartSize: 4
-  m_AutoUVMaxDistance: 0.5
-  m_AutoUVMaxAngle: 89
-  m_LightmapParameters: {fileID: 0}
-  m_SortingLayerID: 0
-  m_SortingLayer: 0
-  m_SortingOrder: 0
-  m_Sprite: {fileID: -2413806693520163455, guid: a86470a33a6bf42c4b3595704624658b, type: 3}
-  m_Color: {r: 1, g: 1, b: 1, a: 1}
-  m_FlipX: 0
-  m_FlipY: 0
-  m_DrawMode: 0
-  m_Size: {x: 1, y: 1}
-  m_AdaptiveModeThreshold: 0.5
-  m_SpriteTileMode: 0
-  m_WasSpriteAssigned: 1
-  m_MaskInteraction: 0
-  m_SpriteSortPoint: 0
---- !u!4 &361543926
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 361543924}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -3, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &361543927
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 361543924}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 08c924e26daf9154da8838c0ff094713, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  template: {fileID: 11400000, guid: baaa55480252a1d4ba92f63e72bd8517, type: 2}
-  attribute:
-    CurrentHP: 0
-    CurrentShield: 0
-    IsInvincible: 0
-    IsIronBody: 0
-    BaseHP: 50
-    BaseATK: 5
-    BaseDEF: 0
-    BaseMDEF: 0
-    BaseSpeed: 4
-    HP_Ampl:
-      FlatBonus: 0
-      PercentBonus: 0
-      TotalBonus: 0
-    ATK_Ampl:
-      FlatBonus: 0
-      PercentBonus: 0
-      TotalBonus: 0
-    DEF_Ampl:
-      FlatBonus: 0
-      PercentBonus: 0
-      TotalBonus: 0
-    MDEF_Ampl:
-      FlatBonus: 0
-      PercentBonus: 0
-      TotalBonus: 0
-    Speed_Ampl:
-      FlatBonus: 0
-      PercentBonus: 0
-      TotalBonus: 0
-  ControllerType: 0
-  enemyLayer:
-    serializedVersion: 2
-    m_Bits: 0
-  priority: 0
-  scanRadius: 12
-  scanCooldown: 0.5
-  aimLockTime: 0.25
-  autoAimActions: -1
-  bufferSize: 32
-  approachRatio: 1
-  stopDistance: 0.6
-  approachTime: 0.08
-  whiffStep: 0.3
-  movable: 1
-  attackReach: 1.2
-  stateChangeTime: 0.3
-  debugMode: 1
-  logCooldowns: 1
-  state: 0
---- !u!58 &361543928
-CircleCollider2D:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 361543924}
-  m_Enabled: 1
-  m_Density: 1
-  m_Material: {fileID: 0}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_LayerOverridePriority: 0
-  m_ForceSendLayers:
-    serializedVersion: 2
-    m_Bits: 4294967295
-  m_ForceReceiveLayers:
-    serializedVersion: 2
-    m_Bits: 4294967295
-  m_ContactCaptureLayers:
-    serializedVersion: 2
-    m_Bits: 4294967295
-  m_CallbackLayers:
-    serializedVersion: 2
-    m_Bits: 4294967295
-  m_IsTrigger: 1
-  m_UsedByEffector: 0
-  m_UsedByComposite: 0
-  m_Offset: {x: 0, y: 0}
-  serializedVersion: 2
-  m_Radius: 0.5
 --- !u!1 &398434058
 GameObject:
   m_ObjectHideFlags: 0
@@ -1110,7 +926,7 @@ MonoBehaviour:
   reduceFlashing: 0
   windUpAmount: 0.15
   windUpTime: 0.6
-  testFocusTarget: {fileID: 361543926}
+  testFocusTarget: {fileID: 0}
 --- !u!1 &519420028
 GameObject:
   m_ObjectHideFlags: 0
@@ -2377,7 +2193,7 @@ Transform:
   m_GameObject: {fileID: 1668627762}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalPosition: {x: 5, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -2502,7 +2318,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 95d3856d2d57ea746b85176c79562c2d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  controlling: {fileID: 361543927}
+  controlling: {fileID: 0}
   enemyLayer:
     serializedVersion: 2
     m_Bits: 128
@@ -2777,5 +2593,4 @@ SceneRoots:
   - {fileID: 1986597577}
   - {fileID: 1117137386}
   - {fileID: 1960810263}
-  - {fileID: 361543926}
   - {fileID: 1668627763}

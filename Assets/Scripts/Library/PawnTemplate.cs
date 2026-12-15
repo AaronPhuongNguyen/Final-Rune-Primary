@@ -8,9 +8,9 @@ public class PawnTemplate : ScriptableObject
     public PawnAttribute Attributes = new PawnAttribute();
 
     [Header("Kit")]
-    public SkillData BasicAttack = new SkillData { Cooldown = 0.2f, AtkScaling = 1f, EnergyPerHit = 3f };
+    public SkillData BasicAttack = new SkillData { Cooldown = 1f, AtkScaling = 1f, EnergyPerHit = 3f };
     public SkillData HeavyAttack = new SkillData
-    { Cooldown = 1f, AtkScaling = 1.25f, EnergyPerHit = 5f, StaminaCost = 40f };
+    { Cooldown = 3f, AtkScaling = 1.25f, EnergyPerHit = 5f, StaminaCost = 40f };
     public SkillData NormalSkill = new SkillData
     { Cooldown = 12f, FlatDamage = 15f, AtkScaling = 2.4f, EnergyOnCast = 5f, EnergyPerHit = 8f };
     public SkillData BurstSkill = new SkillData
@@ -23,6 +23,9 @@ public class PawnTemplate : ScriptableObject
 
     [Header("Hit Feel")]
     public FeelData Feel = new FeelData();
+
+    [Header("Animation")]
+    public AnimData Anim = new AnimData();
 
     // Null for actions without data (Dash, Interact). Override to add more.
     public virtual SkillData GetSkill(PawnAction action) => action switch
@@ -52,6 +55,12 @@ public class SkillData
 
     [Header("Stamina")]
     [Min(0f)] public float StaminaCost;  // needed to cast
+
+    [Header("Timing (used when the animation does not drive the action)")]
+    [Tooltip("Seconds from arriving at the target to the hit.")]
+    [Min(0f)] public float HitDelay;
+    [Tooltip("Seconds the pawn stays casting after arriving.")]
+    [Min(0f)] public float Duration;
 
     public float GetDamage(float atk) => FlatDamage + atk * AtkScaling;
 }
@@ -90,6 +99,15 @@ public class SprintData
     [Min(0f)] public float StaminaPerSecond = 20f;
     [Tooltip("0.4 = 40% faster.")]
     [Min(0f)] public float SpeedBonus = 0.4f;
+}
+
+[Serializable]
+public class AnimData
+{
+    [Tooltip("On: hits and the end of an action wait for the Animation Events AnimHit and AnimEnd. Off: SkillData timings are used.")]
+    public bool DrivenByAnimation = false;
+    [Tooltip("Frees the pawn if an animation never calls AnimEnd.")]
+    [Min(0.1f)] public float Timeout = 3f;
 }
 
 [Serializable]
