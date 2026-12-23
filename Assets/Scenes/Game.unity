@@ -916,7 +916,7 @@ MonoBehaviour:
   flashGroup: {fileID: 398434063}
   followTarget: {fileID: 0}
   followOffset: {x: 0, y: 0}
-  followSmoothTime: 0.15
+  followSmoothTime: 0.01
   lagSmoothTime: 0.6
   spikeFrameTime: 0.12
   degreesPerIntensity: 16
@@ -1595,6 +1595,7 @@ Transform:
   - {fileID: 2209258}
   - {fileID: 500778369}
   - {fileID: 344667558}
+  - {fileID: 1415794035}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1352050467
@@ -1863,6 +1864,37 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1372547868}
   m_CullTransparentMesh: 1
+--- !u!1 &1415794034
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1415794035}
+  m_Layer: 0
+  m_Name: Audio
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1415794035
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1415794034}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1117137386}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1523652950
 GameObject:
   m_ObjectHideFlags: 0

@@ -16,7 +16,8 @@ public static class AttackCaster
             RawDamage = damage,
             DamageCategory = type,
             Attacker = attacker,
-            Victim = victim
+            Victim = victim,
+            hitpoint = hitPoint
         };
 
         if (victim.IsInvincible) return result; // FinalDamage stays 0
@@ -162,6 +163,7 @@ public struct DamageResult
     public float FinalDamage;
     public DamageType DamageCategory;
     public bool IsCrit; // rolled in GFunctions.CalculateDamage
+    public Vector3? hitpoint;
 
     public PawnAttribute Attacker;
     public PawnAttribute Victim;

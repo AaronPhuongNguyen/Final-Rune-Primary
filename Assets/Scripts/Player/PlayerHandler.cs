@@ -156,17 +156,14 @@ public class PlayerHandler : MonoBehaviour, ITick
         }
 
         dashHeldTime += dt;
-        if (sprintRequested || dashHeldTime < controlling.SprintHoldTime) return;
 
         sprintRequested = true; // running out of stamina needs a new press
-        controlling.DeploySprint();
     }
 
     private void ResetSprint()
     {
         dashHeldTime = 0f;
         sprintRequested = false;
-        if (controlling != null) controlling.StopSprint();
     }
 
     private bool IsDashHeld() => Input.GetKey(keys.DashKey) || Input.GetKey(keys.DashKey2);
@@ -176,9 +173,7 @@ public class PlayerHandler : MonoBehaviour, ITick
         Vector2 move = GameInput.GetVector2Input();
         if (move != Vector2.zero) controlling.CommandMove(move);
 
-        // Sent after movement, so a dash can use the latest direction.
-        if (Input.GetKeyDown(keys.DashKey) || Input.GetKeyDown(keys.DashKey2))
-            controlling.DeployDash();
+        
     }
 
     private void HandleCombat()
