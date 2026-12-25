@@ -6,6 +6,7 @@ using UnityEngine.Serialization;
 [DefaultExecutionOrder(50)]
 public class PlayerHandler : MonoBehaviour, ITick
 {
+    #region Inspector
     [Header("Runtime")]
     [FormerlySerializedAs("Controlling")]
     [SerializeField] private Pawn controlling;
@@ -24,20 +25,27 @@ public class PlayerHandler : MonoBehaviour, ITick
 
     [Header("Bindings")]
     [SerializeField] private KeyMapBinding keys = new KeyMapBinding();
+    #endregion
 
     public Pawn Controlling => controlling;
-
-    private float dashHeldTime;
-    private bool sprintRequested; // one try per key press
 
     #region Possession
     // Switch the player to another pawn. Pass null to release control.
     public void Possess(Pawn pawn)
     {
-        ResetSprint();
         SetControllerType(ControllerType.None);
         controlling = pawn;
         if (isActiveAndEnabled) TakeControl();
+    }
+
+    // Controls a pawn that is already in the scene, with camera follow.
+    public bool PossessAndFollow(Pawn pawn)
+    {
+        if (pawn == null) return false;
+
+        Possess(pawn);
+        if (followWithCamera) CameraManager.SetFollowTarget(pawn.transform, true);
+        return true;
     }
 
     public void SetEnemyLayer(LayerMask layer)
@@ -49,7 +57,7 @@ public class PlayerHandler : MonoBehaviour, ITick
     private void TakeControl()
     {
         SetControllerType(ControllerType.Player);
-        if (controlling != null) controlling.SetEnemyLayer(enemyLayer);
+        SetEnemyLayer(enemyLayer);
     }
 
     private void SetControllerType(ControllerType type)
@@ -61,8 +69,7 @@ public class PlayerHandler : MonoBehaviour, ITick
     #region Spawning
     private Vector3 SpawnPosition => spawnPoint != null ? spawnPoint.position : transform.position;
 
-    // Creates a pawn from a prefab and makes sure it is active. It is not controlled.
-    // Good for allies and summons. Null if there was nothing to spawn.
+    // Creates an active, uncontrolled pawn (allies, summons). Null if there is no prefab.
     public Pawn SpawnPawn(Pawn prefab, Vector3? position = null, Quaternion? rotation = null,
         Transform parent = null)
     {
@@ -76,34 +83,21 @@ public class PlayerHandler : MonoBehaviour, ITick
             parent != null ? parent : spawnParent);
         if (pawn == null) return null;
 
-        if (!pawn.gameObject.activeSelf) pawn.gameObject.SetActive(true); // an inactive prefab stays inactive
-        if (!pawn.enabled) pawn.enabled = true;
+        pawn.gameObject.SetActive(true); // an inactive prefab stays inactive otherwise
+        pawn.enabled = true;
         return pawn;
     }
 
-    // Spawns a pawn, then the player controls it. replaceCurrent destroys the pawn controlled before.
+    // Spawns a pawn and controls it. replaceCurrent destroys the pawn controlled before.
     public Pawn SpawnAndPossess(Pawn prefab, Vector3? position = null, bool replaceCurrent = false)
     {
         Pawn previous = controlling;
 
         Pawn pawn = SpawnPawn(prefab, position);
-        if (pawn == null) return null;
-
-        Possess(pawn);
-        if (followWithCamera) CameraManager.SetFollowTarget(pawn.transform, true);
+        if (!PossessAndFollow(pawn)) return null;
 
         if (replaceCurrent && previous != null && previous != pawn) Destroy(previous.gameObject);
         return pawn;
-    }
-
-    // Controls a pawn that is already in the scene, with the same camera follow.
-    public bool PossessAndFollow(Pawn pawn)
-    {
-        if (pawn == null) return false;
-
-        Possess(pawn);
-        if (followWithCamera) CameraManager.SetFollowTarget(pawn.transform, true);
-        return true;
     }
     #endregion
 
@@ -122,19 +116,13 @@ public class PlayerHandler : MonoBehaviour, ITick
     private void OnDisable()
     {
         TickManager.RemoveTick(this);
-        ResetSprint();
         SetControllerType(ControllerType.None);
     }
 
     public void Tick(float dt)
     {
-        if (!CanControl())
-        {
-            ResetSprint();
-            return;
-        }
+        if (!CanControl()) return;
 
-        HandleSprint(dt); // before movement, so the speed applies this frame
         HandleMovement();
         HandleCombat();
         HandleInteraction();
@@ -146,34 +134,11 @@ public class PlayerHandler : MonoBehaviour, ITick
         && controlling.GetAttribute().IsAlive;
     #endregion
 
-    #region Control & Input
-    private void HandleSprint(float dt)
-    {
-        if (!IsDashHeld())
-        {
-            ResetSprint();
-            return;
-        }
-
-        dashHeldTime += dt;
-
-        sprintRequested = true; // running out of stamina needs a new press
-    }
-
-    private void ResetSprint()
-    {
-        dashHeldTime = 0f;
-        sprintRequested = false;
-    }
-
-    private bool IsDashHeld() => Input.GetKey(keys.DashKey) || Input.GetKey(keys.DashKey2);
-
+    #region Input
     private void HandleMovement()
     {
         Vector2 move = GameInput.GetVector2Input();
         if (move != Vector2.zero) controlling.CommandMove(move);
-
-        
     }
 
     private void HandleCombat()
@@ -181,12 +146,12 @@ public class PlayerHandler : MonoBehaviour, ITick
         // Clicks on UI must not attack.
         if (!IsPointerOverUI())
         {
-            if (Input.GetMouseButtonDown(keys.BasicAttackMouseIndex)) controlling.DeployBasicAttack();
-            if (Input.GetMouseButtonDown(keys.HeavyAttackMouseIndex)) controlling.DeployHeavyAttack();
+            if (GameInput.GetMouseClick(keys.Attack1MouseIndex)) controlling.DeployAttack1();
+            if (GameInput.GetMouseClick(keys.Attack2MouseIndex)) controlling.DeployAttack2();
         }
 
-        if (Input.GetKeyDown(keys.NormalSkillKey)) controlling.DeployNormalSkill();
-        if (Input.GetKeyDown(keys.BurstSkillKey)) controlling.DeployBurstSkill();
+        if (GameInput.GetKeyClick(keys.Skill1Key, keys.Skill1NumpadKey)) controlling.DeploySkill1();
+        if (GameInput.GetKeyClick(keys.Skill2Key, keys.Skill2NumpadKey)) controlling.DeploySkill2();
     }
 
     private void HandleInteraction()
@@ -202,11 +167,11 @@ public class PlayerHandler : MonoBehaviour, ITick
 [Serializable]
 public class KeyMapBinding
 {
-    public int BasicAttackMouseIndex = 0;
-    public int HeavyAttackMouseIndex = 1;
-    public KeyCode DashKey = KeyCode.LeftShift;
-    public KeyCode DashKey2 = KeyCode.RightShift;
-    public KeyCode NormalSkillKey = KeyCode.E;
-    public KeyCode BurstSkillKey = KeyCode.R;
+    [FormerlySerializedAs("BasicAttackMouseIndex")] public int Attack1MouseIndex = 0; // left mouse
+    [FormerlySerializedAs("HeavyAttackMouseIndex")] public int Attack2MouseIndex = 1; // right mouse
+    public KeyCode Skill1Key = KeyCode.Alpha1;
+    public KeyCode Skill1NumpadKey = KeyCode.Keypad1;
+    public KeyCode Skill2Key = KeyCode.Alpha2;
+    public KeyCode Skill2NumpadKey = KeyCode.Keypad2;
     public KeyCode InteractKey = KeyCode.F;
 }
