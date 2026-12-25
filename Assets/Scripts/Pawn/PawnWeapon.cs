@@ -23,8 +23,8 @@ public class PawnWeapon : MonoBehaviour, ITick, ILateTick
     [SerializeField, Min(1f)] private float maxRangeMultiplier = 2f;
 
     [Header("Spread (degrees)")]
-    [SerializeField, Min(0f)] private float spreadPerShot = 1.2f;
-    [SerializeField, Min(0f)] private float maxBloom = 12f;
+    [SerializeField, Min(0f)] private float spreadPerShot = 0.6f;
+    [SerializeField, Min(0f)] private float maxBloom = 6f;
     [SerializeField, Min(0f)] private float recoverPerSecond = 20f;
     #endregion
 
@@ -73,9 +73,10 @@ public class PawnWeapon : MonoBehaviour, ITick, ILateTick
     }
 
     private Pawn owner;
-    private AudioEmitter emitter;
+    private AudioEmitter emitter;    
     private float cooldown, reloadLeft, reloadDuration, bloom, carryBonus;
     private AttributeAmplification carryTarget;
+    private CameraManager cam => CameraManager.instance;
 
     private readonly List<PendingHit> pending = new List<PendingHit>();
     private readonly Stack<BulletVisual> pool = new Stack<BulletVisual>();
@@ -111,6 +112,8 @@ public class PawnWeapon : MonoBehaviour, ITick, ILateTick
         PrewarmBullets();
         owner.Attack1Deployed += HandleAttack;
         owner.Died += CancelReload;
+        Shot += ShakeAfterShot;
+
         if (enabled) TickManager.AddTick(this); // not isActiveAndEnabled: false during a respawn
         AmmoChanged?.Invoke(Ammo, MaxMagazine);
     }
@@ -321,6 +324,14 @@ public class PawnWeapon : MonoBehaviour, ITick, ILateTick
         foreach (var bullet in pool)
             if (bullet != null) Destroy(bullet.gameObject);
         pool.Clear();
+    }
+    #endregion
+
+    #region Misc
+    private void ShakeAfterShot(float v)
+    {
+        if (cam == null) return;
+        CameraManager.Impact(EffectWeight.Light, 1 + v);
     }
     #endregion
 }

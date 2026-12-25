@@ -218,7 +218,7 @@ MonoBehaviour:
     IsInvincible: 0
     IsIronBody: 0
     CanCrit: 1
-    BaseHP: 500
+    BaseHP: 100
     BaseATK: 5
     BaseDEF: 0
     BaseMDEF: 0
@@ -735,7 +735,7 @@ MonoBehaviour:
     IsInvincible: 0
     IsIronBody: 0
     CanCrit: 1
-    BaseHP: 500
+    BaseHP: 100
     BaseATK: 5
     BaseDEF: 0
     BaseMDEF: 0
@@ -1239,7 +1239,7 @@ MonoBehaviour:
     IsInvincible: 0
     IsIronBody: 0
     CanCrit: 1
-    BaseHP: 500
+    BaseHP: 100
     BaseATK: 5
     BaseDEF: 0
     BaseMDEF: 0
@@ -1431,7 +1431,7 @@ MonoBehaviour:
     IsInvincible: 0
     IsIronBody: 0
     CanCrit: 1
-    BaseHP: 500
+    BaseHP: 100
     BaseATK: 5
     BaseDEF: 0
     BaseMDEF: 0
@@ -1737,7 +1737,7 @@ MonoBehaviour:
     IsInvincible: 0
     IsIronBody: 0
     CanCrit: 1
-    BaseHP: 500
+    BaseHP: 100
     BaseATK: 5
     BaseDEF: 0
     BaseMDEF: 0
@@ -2062,7 +2062,7 @@ MonoBehaviour:
     IsInvincible: 0
     IsIronBody: 0
     CanCrit: 1
-    BaseHP: 500
+    BaseHP: 100
     BaseATK: 5
     BaseDEF: 0
     BaseMDEF: 0
@@ -2698,7 +2698,7 @@ MonoBehaviour:
     IsInvincible: 0
     IsIronBody: 0
     CanCrit: 1
-    BaseHP: 500
+    BaseHP: 100
     BaseATK: 5
     BaseDEF: 0
     BaseMDEF: 0

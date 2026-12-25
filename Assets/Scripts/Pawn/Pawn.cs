@@ -7,6 +7,8 @@ public enum ControllerType { None, Player, AI }
 // Combat = holding a target and not casting. Moving = moving without a target.
 public enum PawnState { Idle, Moving, Combat, Casting, Dead }
 
+
+[DefaultExecutionOrder(15)]
 public class Pawn : MonoBehaviour, ITick, ILateTick, Hurtbox
 {
     #region Inspector

@@ -186,7 +186,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   weaponRenderer: {fileID: 1972456337969137185}
   holdDistance: 0.4
-  bulletPrefab: {fileID: 0}
+  bulletPrefab: {fileID: 3934261367458081749, guid: ec459298a2729104885f512bc9bd5992, type: 3}
   obstacleLayer:
     serializedVersion: 2
     m_Bits: 8
@@ -194,7 +194,7 @@ MonoBehaviour:
   delayTime: 0.2
   maxRangeMultiplier: 2
   spreadPerShot: 0.6
-  maxBloom: 8
+  maxBloom: 6
   recoverPerSecond: 20
 --- !u!1 &3987455713434514565
 GameObject:

@@ -2,7 +2,7 @@ using System;
 using UnityEngine;
 using UnityEngine.Serialization;
 
-[DefaultExecutionOrder(50)] // enables after pawns
+[DefaultExecutionOrder(5)] // enables after pawns
 public class PlayerHandler : MonoBehaviour
 {
     #region Inspector

@@ -37,7 +37,7 @@ public class CameraManager : MonoBehaviour
 
     private const float MaxStep = 0.05f; // a lag spike can't skip a whole effect
 
-    private static CameraManager instance;
+    public static CameraManager instance;
     public static bool Exists => instance != null && instance.isActiveAndEnabled;
 
     private Transform rig; // follow moves the rig, shake moves the camera inside it
