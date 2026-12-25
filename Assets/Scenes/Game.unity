@@ -217,6 +217,7 @@ MonoBehaviour:
     CurrentShield: 0
     IsInvincible: 0
     IsIronBody: 0
+    CanCrit: 1
     BaseHP: 500
     BaseATK: 5
     BaseDEF: 0
@@ -733,6 +734,7 @@ MonoBehaviour:
     CurrentShield: 0
     IsInvincible: 0
     IsIronBody: 0
+    CanCrit: 1
     BaseHP: 500
     BaseATK: 5
     BaseDEF: 0
@@ -1236,6 +1238,7 @@ MonoBehaviour:
     CurrentShield: 0
     IsInvincible: 0
     IsIronBody: 0
+    CanCrit: 1
     BaseHP: 500
     BaseATK: 5
     BaseDEF: 0
@@ -1427,6 +1430,7 @@ MonoBehaviour:
     CurrentShield: 0
     IsInvincible: 0
     IsIronBody: 0
+    CanCrit: 1
     BaseHP: 500
     BaseATK: 5
     BaseDEF: 0
@@ -1654,6 +1658,7 @@ MonoBehaviour:
     CurrentShield: 0
     IsInvincible: 0
     IsIronBody: 0
+    CanCrit: 1
     BaseHP: 500
     BaseATK: 5
     BaseDEF: 0
@@ -1878,6 +1883,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1415794035}
+  - component: {fileID: 1415794036}
   m_Layer: 0
   m_Name: Audio
   m_TagString: Untagged
@@ -1900,6 +1906,31 @@ Transform:
   m_Children: []
   m_Father: {fileID: 1117137386}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1415794036
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1415794034}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8af2ef0a1b1604b489d7e80019f7548b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  mixer: {fileID: 0}
+  musicGroup: {fileID: 0}
+  sfxGroup: {fileID: 0}
+  voiceGroup: {fileID: 0}
+  defaultMusic:
+  - {fileID: 8300000, guid: cd8bd482d2b038943ab6236576347ef6, type: 3}
+  crossfadeTime: 1.5
+  sfxVoices: 16
+  sfxBuffer: 16
+  sfxMaxDelay: 0.15
+  duckedMusic: 0.3
+  duckedSfx: 0.7
+  duckTime: 0.25
 --- !u!1 &1523652950
 GameObject:
   m_ObjectHideFlags: 0
@@ -1951,6 +1982,7 @@ MonoBehaviour:
     CurrentShield: 0
     IsInvincible: 0
     IsIronBody: 0
+    CanCrit: 1
     BaseHP: 500
     BaseATK: 5
     BaseDEF: 0
@@ -2220,7 +2252,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &1668627763
 Transform:
   m_ObjectHideFlags: 0
@@ -2538,6 +2570,7 @@ MonoBehaviour:
     CurrentShield: 0
     IsInvincible: 0
     IsIronBody: 0
+    CanCrit: 1
     BaseHP: 500
     BaseATK: 5
     BaseDEF: 0

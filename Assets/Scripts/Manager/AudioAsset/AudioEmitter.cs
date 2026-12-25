@@ -88,6 +88,19 @@ public class AudioEmitter : MonoBehaviour
     }
 
     public void ClearTheme() => AudioManager.ClearPriorityMusic(this);
+
+    // Gives this emitter a new list. It is kept, so re-enabling the object restores it.
+    public void SetTheme(params AudioClip[] clips) => SetTheme(themePriority, clips);
+
+    public void SetTheme(int priority, params AudioClip[] clips)
+    {
+        themePriority = priority;
+        themeMusic = clips != null ? (AudioClip[])clips.Clone() : null;
+
+        if (!isActiveAndEnabled) return; // applied on enable
+        ClearTheme();
+        ApplyTheme();
+    }
     #endregion
 
     private static bool CanSend(AudioClip clip)
