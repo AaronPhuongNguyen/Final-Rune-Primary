@@ -13,6 +13,7 @@ public class PawnAttribute
     public bool IsAlive => CurrentHP > 0;
     public bool IsInvincible = false; // refuses damage
     public bool IsIronBody = false;   // refuses crowd control
+    public bool CanCrit = true;
 
     [Header("Base Status")]
     public float BaseHP = 200f;
@@ -62,7 +63,7 @@ public class PawnAttribute
     // Ratios: 0.1 = 10%. Buff zero-base stats with FlatBonus, PercentBonus of 0 is 0.
 
     // Critical
-    public float CritRate => CalculateFinalValue(BaseCritRate, CritRate_Ampl); // 0.05 = 5% chance
+    public float CritRate => CanCrit? CalculateFinalValue( BaseCritRate, CritRate_Ampl) : 0; // 0.05 = 5% chance
     public float CritDamage => CalculateFinalValue(BaseCritDamage, CritDamage_Ampl); // damage multiplier on crit
 
     // Penetration
