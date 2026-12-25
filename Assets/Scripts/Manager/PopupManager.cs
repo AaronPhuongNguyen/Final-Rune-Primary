@@ -1,9 +1,11 @@
+using System;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 
 public class PopUpManager : MonoBehaviour, ITick
 {
+    #region Inspector
     [Header("Canvas")]
     [Tooltip("Parent of the popups. Empty = this object, which must be inside the popup canvas.")]
     [SerializeField] private RectTransform popupRoot;
@@ -11,18 +13,26 @@ public class PopUpManager : MonoBehaviour, ITick
     [SerializeField] private Camera worldCamera;
 
     [Header("Prefab & Pool")]
-    [Tooltip("Optional. A plain one is created if empty.")]
-    [SerializeField] private DamageVisualPop prefab;
+    [Tooltip("Used for text and damage. A plain one is created if empty.")]
+    [SerializeField] private PopupView textPrefab;
     [SerializeField, Min(0)] private int prewarm = 30;
     [SerializeField, Min(1)] private int maxActive = 100;
+
+    [Header("Size (reference font size x multiplier)")]
+    [Tooltip("Font size of the created plain popup. A prefab keeps its own.")]
+    [SerializeField, Min(1f)] private float referenceFontSize = 36f;
+    [SerializeField, Min(0.1f)] private float defaultScale = 1f;
+    [SerializeField, Min(0.1f)] private float smallScale = 0.75f;
+    [SerializeField, Min(0.1f)] private float mediumScale = 1.25f;
+    [SerializeField, Min(0.1f)] private float largeScale = 1.6f;
+    [SerializeField, Min(0.1f)] private float critScale = 1.45f; // on top of the size
 
     [Header("Fonts (empty = prefab font)")]
     [SerializeField] private TMP_FontAsset normalFont;
     [SerializeField] private TMP_FontAsset critFont;
-    [SerializeField, Min(1f)] private float normalFontSize = 36f;
-    [SerializeField, Min(1f)] private float critFontSize = 52f;
 
     [Header("Colors")]
+    [SerializeField] private Color textColor = Color.white;
     [SerializeField] private Color physicalColor = new Color(1f, 0.25f, 0.2f);
     [SerializeField] private Color magicalColor = new Color(0.75f, 0.35f, 1f);
     [SerializeField] private Color trueColor = Color.white;
@@ -50,12 +60,12 @@ public class PopUpManager : MonoBehaviour, ITick
     [SerializeField] private Vector2 spread = new Vector2(30f, 15f);       // canvas units
     [SerializeField] private float riseDistance = 80f;                     // canvas units
     [SerializeField] private float drift = 30f;                            // canvas units
+    #endregion
 
     private static PopUpManager instance;
     private Canvas canvas;
-
-    private readonly Stack<DamageVisualPop> pool = new Stack<DamageVisualPop>();
-    private readonly List<DamageVisualPop> active = new List<DamageVisualPop>(); // oldest first
+    private readonly Dictionary<PopupView, Stack<PopupView>> pools = new Dictionary<PopupView, Stack<PopupView>>();
+    private readonly List<PopupView> active = new List<PopupView>(); // oldest first
 
     #region Unity & Tick
     private void Awake()
@@ -67,11 +77,15 @@ public class PopUpManager : MonoBehaviour, ITick
 
         if (canvas == null)
         {
-            Debug.LogError("DamagePopUpManager: popupRoot must be inside a Canvas.", this);
+            Debug.LogError($"{nameof(PopUpManager)}: popupRoot must be inside a Canvas.", this);
             enabled = false;
             return;
         }
-        for (int i = 0; i < prewarm; i++) pool.Push(Create());
+
+        if (textPrefab == null) textPrefab = CreatePlainTemplate();
+
+        Stack<PopupView> pool = PoolOf(textPrefab);
+        for (int i = 0; i < prewarm; i++) pool.Push(Create(textPrefab));
     }
 
     private void OnEnable() => TickManager.AddTick(this);
@@ -91,109 +105,150 @@ public class PopUpManager : MonoBehaviour, ITick
     {
         for (int i = active.Count - 1; i >= 0; i--)
         {
-            var pop = active[i];
-            pop.Tick(dt);
-            if (pop.IsDone) Release(i);
+            active[i].Tick(dt);
+            if (active[i].IsDone) Release(i);
         }
     }
 
-    // Runs after the camera has moved, so popups stay on their world position without jitter.
+    // After the camera and targets have moved, so popups don't jitter.
     private void LateUpdate()
     {
-        for (int i = 0; i < active.Count; i++) Place(active[i]);
+        foreach (var view in active) Place(view);
     }
     #endregion
 
-    #region Static API
-    public static void ShowDamage(in DamageResult result, Vector3 position)
+    #region API - Any Popup
+    // Shows any popup prefab. setup fills in its content (icon, bar value...).
+    public static T Show<T>(T prefab, PopupAnchor anchor, PopupSize size = PopupSize.Default,
+        Action<T> setup = null, float? duration = null) where T : PopupView
     {
-        if (result.Victim == null || result.FinalDamage <= 0f) return;
-        ShowDamage(result.FinalDamage, result.DamageCategory, position, result.IsCrit);
-    }
+        if (!Ready || prefab == null) return null;
 
-    public static void ShowDamage(float amount, DamageType type, Vector3 position, bool crit = false)
-    {
-        if (!Ready) return;
-        string text = Format(amount);
-        instance.Spawn(text, instance.ColorOf(type), position, crit);
-    }
-
-    public static void ShowHeal(float amount, Vector3 position)
-    {
-        if (Ready) instance.Spawn("+" + Format(amount), instance.healColor, position, false);
-    }
-
-    // For "Miss", "Immune", "Blocked"...
-    public static void ShowText(string text, Color color, Vector3 position)
-    {
-        if (Ready) instance.Spawn(text, color, position, false);
+        T view = (T)instance.Spawn(prefab, anchor, size, false, duration);
+        setup?.Invoke(view);
+        return view;
     }
 
     public static void Clear()
     {
         if (instance != null) instance.ReleaseAll();
     }
+    #endregion
 
-    private static bool Ready => instance != null && instance.isActiveAndEnabled;
+    #region API - Text
+    // For "Miss", "Immune", "Level Up"...
+    public static PopupView ShowText(string text, PopupAnchor anchor, PopupSize size = PopupSize.Default)
+        => Ready ? ShowText(text, instance.textColor, anchor, size) : null;
+
+    public static PopupView ShowText(string text, Color color, PopupAnchor anchor,
+        PopupSize size = PopupSize.Default, float? duration = null)
+        => Ready ? instance.SpawnText(text, color, anchor, size, false, duration) : null;
+    #endregion
+
+    #region API - Damage & Heal
+    public static void ShowDamage(in DamageResult result, PopupAnchor anchor, PopupSize size = PopupSize.Default)
+    {
+        if (result.Victim == null || result.FinalDamage <= 0f) return;
+        ShowDamage(result.FinalDamage, result.DamageCategory, anchor, result.IsCrit, size);
+    }
+
+    public static void ShowDamage(float amount, DamageType type, PopupAnchor anchor,
+        bool crit = false, PopupSize size = PopupSize.Default)
+    {
+        if (Ready) instance.SpawnText(Format(amount), instance.ColorOf(type), anchor, size, crit);
+    }
+
+    public static void ShowDamage(float amount, DamageType type, PopupAnchor anchor, PopupSize size)
+        => ShowDamage(amount, type, anchor, false, size);
+
+    public static void ShowHeal(float amount, PopupAnchor anchor, PopupSize size = PopupSize.Default)
+    {
+        if (Ready) instance.SpawnText("+" + Format(amount), instance.healColor, anchor, size, false);
+    }
     #endregion
 
     #region Spawn & Pool
-    private void Spawn(string text, Color color, Vector3 position, bool crit)
+    private static bool Ready => instance != null && instance.isActiveAndEnabled;
+
+    private PopupView SpawnText(string text, Color color, PopupAnchor anchor, PopupSize size,
+        bool crit, float? duration = null)
     {
-        // At the limit, the oldest popup is reused.
-        if (active.Count >= maxActive) Release(0);
+        PopupView view = Spawn(textPrefab, anchor, size, crit, duration);
+        view.SetText(text, color, crit ? critFont : normalFont);
+        return view;
+    }
 
-        var pop = pool.Count > 0 ? pool.Pop() : Create();
-        active.Add(pop);
+    private PopupView Spawn(PopupView prefab, PopupAnchor anchor, PopupSize size, bool crit, float? duration)
+    {
+        if (active.Count >= maxActive) Release(0); // drop the oldest
 
-        Vector3 anchor = position + (Vector3)worldOffset;
-        Vector2 start = new Vector2(Random.Range(-spread.x, spread.x), Random.Range(-spread.y, spread.y));
-        Vector2 travel = new Vector2(Random.Range(-drift, drift), riseDistance);
+        Stack<PopupView> pool = PoolOf(prefab);
+        PopupView view = pool.Count > 0 ? pool.Pop() : Create(prefab);
+        active.Add(view);
 
-        pop.Play(text, color,
-            crit ? critFont : normalFont,
-            crit ? critFontSize : normalFontSize,
-            crit, anchor, start, travel,
-            crit ? critLifetime : lifetime,
+        view.Play(anchor, worldOffset,
+            new Vector2(RNG.GetFloat(-spread.x, spread.x), RNG.GetFloat(-spread.y, spread.y)),
+            new Vector2(RNG.GetFloat(-drift, drift), riseDistance),
+            Mathf.Max(0.1f, duration ?? (crit ? critLifetime : lifetime)),
+            ScaleOf(size) * (crit ? critScale : 1f),
             riseCurve, crit ? critScaleCurve : scaleCurve, alphaCurve);
 
-        pop.transform.SetAsLastSibling(); // newest on top
-        Place(pop);
+        view.transform.SetAsLastSibling(); // newest on top
+        Place(view);
+        return view;
     }
 
     // World position -> screen position -> position on the popup canvas.
-    private void Place(DamageVisualPop pop)
+    private void Place(PopupView view)
     {
         if (worldCamera == null) return;
 
-        Vector3 screen = worldCamera.WorldToScreenPoint(pop.WorldAnchor);
+        Vector3 screen = worldCamera.WorldToScreenPoint(view.UpdateWorldPosition());
         Camera canvasCamera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
 
         bool visible = screen.z > 0f; // false when behind the camera
         visible &= RectTransformUtility.ScreenPointToLocalPointInRectangle(
             popupRoot, screen, canvasCamera, out Vector2 local);
 
-        pop.SetPosition(local, visible);
+        view.SetCanvasPosition(local, visible);
     }
 
-    private DamageVisualPop Create()
+    private Stack<PopupView> PoolOf(PopupView prefab)
     {
-        var pop = prefab != null
-            ? Instantiate(prefab, popupRoot)
-            : new GameObject("DamagePop").AddComponent<DamageVisualPop>();
-        pop.transform.SetParent(popupRoot, false);
-        pop.gameObject.SetActive(false);
-        return pop;
+        if (!pools.TryGetValue(prefab, out var pool)) pools[prefab] = pool = new Stack<PopupView>();
+        return pool;
+    }
+
+    private PopupView Create(PopupView prefab)
+    {
+        PopupView view = Instantiate(prefab, popupRoot);
+        view.Source = prefab;
+        view.gameObject.SetActive(false);
+        return view;
+    }
+
+    private PopupView CreatePlainTemplate()
+    {
+        var go = new GameObject("TextPopup", typeof(RectTransform));
+        go.SetActive(false);
+        go.transform.SetParent(popupRoot, false);
+
+        var text = go.AddComponent<TextMeshProUGUI>();
+        text.fontSize = referenceFontSize;
+        text.alignment = TextAlignmentOptions.Center;
+        text.enableWordWrapping = false;
+        text.raycastTarget = false;
+        return go.AddComponent<PopupView>();
     }
 
     private void Release(int index)
     {
-        var pop = active[index];
+        PopupView view = active[index];
         active.RemoveAt(index);
-        if (pop == null) return;
+        if (view == null) return;
 
-        pop.gameObject.SetActive(false);
-        pool.Push(pop);
+        view.Release();
+        PoolOf(view.Source).Push(view);
     }
 
     private void ReleaseAll()
@@ -203,11 +258,18 @@ public class PopUpManager : MonoBehaviour, ITick
     #endregion
 
     #region Helpers
+    private float ScaleOf(PopupSize size) => size switch
+    {
+        PopupSize.Small => smallScale,
+        PopupSize.Medium => mediumScale,
+        PopupSize.Large => largeScale,
+        _ => defaultScale
+    };
+
     private Color ColorOf(DamageType type) => type switch
     {
         DamageType.Physical => physicalColor,
         DamageType.Magical => magicalColor,
-        DamageType.True => trueColor,
         DamageType.Anomaly => anomalyColor,
         _ => trueColor
     };
@@ -220,30 +282,15 @@ public class PopUpManager : MonoBehaviour, ITick
     }
     #endregion
 
-    #region Context Menu Tests
-    [ContextMenu("Test/Physical")] private void TestPhysical() => Test(DamageType.Physical, false);
-    [ContextMenu("Test/Magical")] private void TestMagical() => Test(DamageType.Magical, false);
-    [ContextMenu("Test/True")] private void TestTrue() => Test(DamageType.True, false);
-    [ContextMenu("Test/Anomaly")] private void TestAnomaly() => Test(DamageType.Anomaly, false);
-    [ContextMenu("Test/Crit")] private void TestCrit() => Test(DamageType.Physical, true);
-    [ContextMenu("Test/Heal")] private void TestHeal() => ShowHeal(25, TestPosition);
-
-    [ContextMenu("Test/Burst")]
-    private void TestBurst()
+    #region Tests
+    [ContextMenu("Test/All Sizes")]
+    private void TestSizes()
     {
-        for (int i = 0; i < 30; i++)
-            Test((DamageType)Random.Range(0, 4), Random.value < 0.2f);
-    }
+        if (!Application.isPlaying || worldCamera == null) return;
 
-    private Vector3 TestPosition => worldCamera != null
-        ? worldCamera.ViewportToWorldPoint(new Vector3(0.5f, 0.5f, 10f))
-        : Vector3.zero;
-
-    // Spawns in the middle of the camera view.
-    private void Test(DamageType type, bool crit)
-    {
-        if (!Application.isPlaying) return;
-        ShowDamage(Random.Range(5, 200), type, TestPosition, crit);
+        Vector3 center = worldCamera.ViewportToWorldPoint(new Vector3(0.5f, 0.5f, 10f));
+        foreach (PopupSize size in Enum.GetValues(typeof(PopupSize)))
+            ShowText(size.ToString(), center + Vector3.up * (int)size, size);
     }
     #endregion
 }

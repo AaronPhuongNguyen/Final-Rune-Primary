@@ -1,105 +1,142 @@
 using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 
-// The popup prefab (UI). DamagePopUpManager spawns, ticks, places and recycles it.
-[RequireComponent(typeof(TextMeshProUGUI))]
-public class DamageVisualPop : MonoBehaviour, ITick
+// Base of every popup. Put it on any UI prefab, or inherit from it for icons, bars, prompts...
+public class PopupView : MonoBehaviour
 {
-    [SerializeField] private Image critIcon; // child image, shown only on crit
-    [Tooltip("Keep the icon just left of the number, whatever its length.")]
-    [SerializeField] private bool iconBesideText = true;
-    [SerializeField] private float iconSpacing = 4f;
+    [SerializeField] private TMP_Text label; // optional
 
-    private TextMeshProUGUI label;
-    private TMP_FontAsset defaultFont;
-    private Vector3 baseScale;
-    private Vector2 start, travel;
-    private float lifetime, elapsed, iconAlpha;
-    private AnimationCurve rise, scale, alpha;
-
+    public TMP_Text Label => label;
     public bool IsDone => elapsed >= lifetime;
-    public Vector3 WorldAnchor { get; private set; }
+    internal PopupView Source { get; set; } // prefab it was made from, the pool key
 
-    // Also runs for pooled objects, which are deactivated right after creation.
-    private void Cache()
+    private RectTransform rect;
+    private CanvasGroup group;
+    private TMP_FontAsset defaultFont;
+    private Color defaultColor;
+    private string defaultText;
+    private Vector3 baseScale;
+
+    private PopupAnchor anchor;
+    private Transform target;
+    private Vector3 worldPosition, offset;
+    private Vector2 start, travel;
+    private AnimationCurve rise, scale, alpha;
+    private float elapsed, lifetime, size;
+
+    private void Init()
     {
-        if (label != null) return;
-        label = GetComponent<TextMeshProUGUI>();
-        label.alignment = TextAlignmentOptions.Center;
-        label.enableWordWrapping = false;
-        label.raycastTarget = false; // must not block attack clicks
-        defaultFont = label.font;
-        baseScale = transform.localScale;
+        if (rect != null) return;
+        rect = (RectTransform)transform;
+        baseScale = rect.localScale;
+        if (!TryGetComponent(out group)) group = gameObject.AddComponent<CanvasGroup>();
+        group.blocksRaycasts = false;
 
-        if (critIcon == null) return;
-        critIcon.raycastTarget = false;
-        iconAlpha = critIcon.color.a;
+        if (label == null) label = GetComponentInChildren<TMP_Text>(true);
+        if (label == null) return;
+        defaultFont = label.font;
+        defaultColor = label.color;
+        defaultText = label.text;
     }
 
-    public void Play(string text, Color color, TMP_FontAsset font, float size, bool crit,
-        Vector3 worldAnchor, Vector2 from, Vector2 offset, float duration,
-        AnimationCurve riseCurve, AnimationCurve scaleCurve, AnimationCurve alphaCurve)
+    internal void Play(PopupAnchor popupAnchor, Vector3 worldOffset, Vector2 startOffset, Vector2 movement,
+        float duration, float sizeScale, AnimationCurve riseCurve, AnimationCurve scaleCurve,
+        AnimationCurve alphaCurve)
     {
-        gameObject.SetActive(true);
-        Cache();
-
-        label.font = font != null ? font : defaultFont;
-        label.fontSize = size;
-        label.color = color;
-        label.text = text;
-
-        WorldAnchor = worldAnchor;
-        start = from;
-        travel = offset;
+        Init();
+        anchor = popupAnchor;
+        target = anchor.Target;
+        worldPosition = anchor.Position;
+        offset = worldOffset;
+        start = startOffset;
+        travel = movement;
         lifetime = duration;
-        elapsed = 0f;
+        size = sizeScale;
         rise = riseCurve;
         scale = scaleCurve;
         alpha = alphaCurve;
+        elapsed = 0f;
 
-        ShowCritIcon(crit);
-        Apply(0f);
+        if (label != null) // pooled popups must not keep old content
+        {
+            label.font = defaultFont;
+            label.color = defaultColor;
+            label.text = defaultText;
+        }
+
+        gameObject.SetActive(true);
+        Animate();
+        OnPlay();
     }
 
-    public void Tick(float dt)
+    public void SetText(string text, Color color, TMP_FontAsset font = null)
+    {
+        if (label == null) return;
+        if (font != null) label.font = font;
+        label.text = text;
+        label.color = color;
+    }
+
+    internal void Tick(float dt)
     {
         elapsed += dt;
-        Apply(Mathf.Clamp01(elapsed / lifetime));
+        Animate();
     }
 
-    // canvasPoint is where the world anchor is on the canvas right now.
-    public void SetPosition(Vector2 canvasPoint, bool visible)
+    private void Animate()
     {
         float t = Mathf.Clamp01(elapsed / lifetime);
-        Vector2 offset = start + new Vector2(travel.x * t, travel.y * rise.Evaluate(t));
-        transform.localPosition = canvasPoint + offset;
-
-        label.enabled = visible;
-        if (critIcon != null) critIcon.enabled = visible;
+        rect.localScale = baseScale * (size * scale.Evaluate(t));
+        group.alpha = alpha.Evaluate(t);
     }
 
-    private void ShowCritIcon(bool crit)
+    // Follows the target. Once it is destroyed or disabled, the last position is kept,
+    // so a pooled enemy respawning elsewhere doesn't drag the popup with it.
+    internal Vector3 UpdateWorldPosition()
     {
-        if (critIcon == null) return;
-        critIcon.gameObject.SetActive(crit);
-        if (!crit || !iconBesideText) return;
-
-        RectTransform icon = critIcon.rectTransform;
-        float x = -(label.preferredWidth + icon.rect.width) * 0.5f - iconSpacing;
-        icon.localPosition = new Vector3(x, icon.localPosition.y, 0f);
+        if (target != null && target.gameObject.activeInHierarchy) worldPosition = target.position;
+        else target = null;
+        return worldPosition + offset;
     }
 
-    private void Apply(float t)
+    internal void SetCanvasPosition(Vector2 local, bool visible)
     {
-        transform.localScale = baseScale * scale.Evaluate(t);
-
-        float a = alpha.Evaluate(t);
-        label.alpha = a;
-
-        if (critIcon == null) return;
-        Color c = critIcon.color;
-        c.a = iconAlpha * a;
-        critIcon.color = c;
+        float height = rise.Evaluate(Mathf.Clamp01(elapsed / lifetime));
+        rect.localPosition = local + start + travel * height;
+        group.alpha = visible ? alpha.Evaluate(Mathf.Clamp01(elapsed / lifetime)) : 0f;
     }
+
+    internal void Release()
+    {
+        target = null;
+        OnRelease();
+        gameObject.SetActive(false);
+    }
+
+    protected virtual void OnPlay() { }
+    protected virtual void OnRelease() { }
+}
+
+
+public enum PopupSize { Default, Small, Medium, Large }
+
+// Where a popup sits in the world. A Vector3 stays put, a Component (Transform, Pawn...) is followed.
+public readonly struct PopupAnchor
+{
+    public readonly Vector3 Position;
+    public readonly Transform Target;
+
+    private PopupAnchor(Vector3 position, Transform target)
+    {
+        Position = position;
+        Target = target;
+    }
+
+    public static implicit operator PopupAnchor(Vector3 position) => new PopupAnchor(position, null);
+    public static implicit operator PopupAnchor(Vector2 position) => new PopupAnchor(position, null);
+
+    public static implicit operator PopupAnchor(Component target)
+        => target != null
+            ? new PopupAnchor(target.transform.position, target.transform)
+            : new PopupAnchor(Vector3.zero, null);
 }

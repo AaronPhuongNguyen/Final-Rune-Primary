@@ -403,13 +403,18 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   popupRoot: {fileID: 1629511049}
   worldCamera: {fileID: 519420031}
-  prefab: {fileID: 8167634054333020426, guid: dd02065b0c9ade149926a54a4606b759, type: 3}
+  textPrefab: {fileID: 6129370301083771367, guid: dd02065b0c9ade149926a54a4606b759, type: 3}
   prewarm: 30
   maxActive: 100
+  referenceFontSize: 36
+  defaultScale: 1
+  smallScale: 0.5
+  mediumScale: 1.5
+  largeScale: 2
+  critScale: 1.5
   normalFont: {fileID: 11400000, guid: 4cbdf439fba57604e9054be4294f9a9a, type: 2}
   critFont: {fileID: 11400000, guid: 03f780b01b9b2e640984a49e5a44edd1, type: 2}
-  normalFontSize: 36
-  critFontSize: 52
+  textColor: {r: 1, g: 1, b: 1, a: 1}
   physicalColor: {r: 1, g: 0.15, b: 0, a: 1}
   magicalColor: {r: 0.4, g: 0.2, b: 1, a: 1}
   trueColor: {r: 1, g: 1, b: 1, a: 1}
@@ -2359,12 +2364,12 @@ MonoBehaviour:
   startingPrefab: {fileID: 6521903935077472069, guid: 77cd565fd190a2246b71655600d480fa, type: 3}
   followWithCamera: 1
   keys:
-    BasicAttackMouseIndex: 0
-    HeavyAttackMouseIndex: 1
-    DashKey: 304
-    DashKey2: 303
-    NormalSkillKey: 101
-    BurstSkillKey: 114
+    Attack1MouseIndex: 0
+    Attack2MouseIndex: 1
+    Skill1Key: 49
+    Skill1NumpadKey: 257
+    Skill2Key: 50
+    Skill2NumpadKey: 258
     InteractKey: 102
 --- !u!1 &1986597576
 GameObject:
