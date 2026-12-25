@@ -1604,9 +1604,55 @@ Transform:
   - {fileID: 2209258}
   - {fileID: 500778369}
   - {fileID: 344667558}
-  - {fileID: 1415794035}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1195589747
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1195589748}
+  - component: {fileID: 1195589749}
+  m_Layer: 0
+  m_Name: Static
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1195589748
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1195589747}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 1415794035}
+  - {fileID: 1854476449}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1195589749
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1195589747}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d2fa7275dcc49c844841a3f1f8b3b149, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  Apply: 1
 --- !u!1 &1247211351
 GameObject:
   m_ObjectHideFlags: 0
@@ -1931,12 +1977,12 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1415794034}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 1117137386}
+  m_Father: {fileID: 1195589748}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &1415794036
 MonoBehaviour:
@@ -2376,6 +2422,60 @@ Transform:
   m_Children: []
   m_Father: {fileID: 672326648}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1854476448
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1854476449}
+  - component: {fileID: 1854476450}
+  m_Layer: 0
+  m_Name: Input
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1854476449
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1854476448}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1195589748}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1854476450
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1854476448}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 96d30eaadc841c646964deb7b4884187, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  keyboardAndMouse: 1
+  keys:
+    Attack1MouseIndex: 0
+    Attack2MouseIndex: 1
+    Skill1Key: 49
+    Skill1NumpadKey: 257
+    Skill2Key: 50
+    Skill2NumpadKey: 258
+    ReloadKey: 114
+    InteractKey: 102
 --- !u!1 &1960810262
 GameObject:
   m_ObjectHideFlags: 0
@@ -2430,15 +2530,6 @@ MonoBehaviour:
   spawnParent: {fileID: 1960810263}
   startingPrefab: {fileID: 3639501671922679630, guid: 9900d5ddcc2970245bbc513cc876cc80, type: 3}
   followWithCamera: 1
-  keys:
-    Attack1MouseIndex: 0
-    Attack2MouseIndex: 1
-    Skill1Key: 49
-    Skill1NumpadKey: 257
-    Skill2Key: 50
-    Skill2NumpadKey: 258
-    ReloadKey: 114
-    InteractKey: 102
 --- !u!1 &1986597576
 GameObject:
   m_ObjectHideFlags: 0
@@ -2704,3 +2795,4 @@ SceneRoots:
   - {fileID: 1117137386}
   - {fileID: 1960810263}
   - {fileID: 1247211352}
+  - {fileID: 1195589748}

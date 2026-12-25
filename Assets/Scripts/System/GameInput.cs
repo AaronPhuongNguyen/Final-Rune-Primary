@@ -1,29 +1,41 @@
 using System;
 using UnityEngine;
 
+// The event hub. Sources call the methods, gameplay listens to the events.
 public static class GameInput
 {
-    #region Movement
-    public static Action<Vector2> IsGotInput;
+    #region Movement & Aim
+    public static event Action<Vector2> IsGotInput;  // move direction, only while moving
+    public static event Action<Vector2> AimAtScreen; // cursor position (mouse)
+    public static event Action<Vector2> AimToward;   // direction (stick), zero = released
 
-    public static float GetX() => Input.GetAxisRaw("Horizontal");
-    public static float GetY() => Input.GetAxisRaw("Vertical");
-
-    public static Vector2 GetVector2Input()
+    public static void Move(Vector2 direction)
     {
-        Vector2 v = new Vector2(GetX(), GetY()).normalized;
-        IsGotInput?.Invoke(v);
-        return v;
+        if (direction != Vector2.zero) IsGotInput?.Invoke(Vector2.ClampMagnitude(direction, 1f).normalized);
     }
+
+    public static void AimScreen(Vector2 screenPosition) => AimAtScreen?.Invoke(screenPosition);
+    public static void AimDirection(Vector2 direction) => AimToward?.Invoke(direction.normalized);
     #endregion
 
     #region Combat
-    public static Action Attack1Cast, Attack2Cast;
-    public static Action Skill1Cast, Skill2Cast;
+    public static event Action Attack1Cast, Attack2Cast; // Attack1 repeats while held
+    public static event Action Skill1Cast, Skill2Cast;
+    public static event Action ReloadCast, InteractCast;
 
-    public static bool GetMouseHeld(int index) => Input.GetMouseButton(index);
-    public static bool GetMouseClick(int index) => Input.GetMouseButtonDown(index);
-    public static bool GetKeyClick(KeyCode key, KeyCode alternative)
-        => Input.GetKeyDown(key) || Input.GetKeyDown(alternative);
+    public static void Attack1() => Attack1Cast?.Invoke();
+    public static void Attack2() => Attack2Cast?.Invoke();
+    public static void Skill1() => Skill1Cast?.Invoke();
+    public static void Skill2() => Skill2Cast?.Invoke();
+    public static void Reload() => ReloadCast?.Invoke();
+    public static void Interact() => InteractCast?.Invoke();
     #endregion
+
+    // Supports "Enter Play Mode" without domain reload.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void Reset()
+    {
+        IsGotInput = AimAtScreen = AimToward = null;
+        Attack1Cast = Attack2Cast = Skill1Cast = Skill2Cast = ReloadCast = InteractCast = null;
+    }
 }

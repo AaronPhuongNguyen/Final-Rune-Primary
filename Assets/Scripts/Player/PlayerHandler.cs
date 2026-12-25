@@ -1,10 +1,9 @@
 using System;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.Serialization;
 
-[DefaultExecutionOrder(50)]
-public class PlayerHandler : MonoBehaviour, ITick
+[DefaultExecutionOrder(50)] // enables after pawns
+public class PlayerHandler : MonoBehaviour
 {
     #region Inspector
     [Header("Runtime")]
@@ -26,9 +25,6 @@ public class PlayerHandler : MonoBehaviour, ITick
     [Tooltip("Spawned and controlled when the game starts with nothing to control.")]
     [SerializeField] private Pawn startingPrefab;
     [SerializeField] private bool followWithCamera = true;
-
-    [Header("Bindings")]
-    [SerializeField] private KeyMapBinding keys = new KeyMapBinding();
     #endregion
 
     public Pawn Controlling => controlling;
@@ -130,7 +126,7 @@ public class PlayerHandler : MonoBehaviour, ITick
     }
     #endregion
 
-    #region Unity & Tick
+    #region Unity
     private void Awake()
     {
         if (weaponLibrary != null) weaponLibrary.Preload();
@@ -144,77 +140,61 @@ public class PlayerHandler : MonoBehaviour, ITick
     private void OnEnable()
     {
         TakeControl();
-        TickManager.AddTick(this);
+        GameInput.IsGotInput += HandleMove;
+        GameInput.AimAtScreen += HandleAim;
+        GameInput.AimToward += HandleAimDirection;
+        GameInput.Attack1Cast += HandleAttack1;
+        GameInput.Attack2Cast += HandleAttack2;
+        GameInput.Skill1Cast += HandleSkill1;
+        GameInput.Skill2Cast += HandleSkill2;
+        GameInput.ReloadCast += HandleReload;
+        GameInput.InteractCast += HandleInteract;
     }
 
     private void OnDisable()
     {
-        TickManager.RemoveTick(this);
+        GameInput.IsGotInput -= HandleMove;
+        GameInput.AimAtScreen -= HandleAim;
+        GameInput.AimToward -= HandleAimDirection;
+        GameInput.Attack1Cast -= HandleAttack1;
+        GameInput.Attack2Cast -= HandleAttack2;
+        GameInput.Skill1Cast -= HandleSkill1;
+        GameInput.Skill2Cast -= HandleSkill2;
+        GameInput.ReloadCast -= HandleReload;
+        GameInput.InteractCast -= HandleInteract;
         ReleasePawn();
     }
+    #endregion
 
-    public void Tick(float dt)
-    {
-        if (!CanControl()) return;
-
-        HandleMovement();
-        HandleAim();
-        HandleCombat();
-        HandleInteraction();
-    }
-
-    private bool CanControl()
+    #region Input Listeners
+    private bool CanControl
         => controlling != null
         && controlling.isActiveAndEnabled
         && controlling.GetAttribute().IsAlive;
-    #endregion
 
-    #region Input
-    private void HandleMovement()
+    private void HandleMove(Vector2 direction)
     {
-        Vector2 move = GameInput.GetVector2Input();
-        if (move != Vector2.zero) controlling.CommandMove(move);
+        if (CanControl) controlling.CommandMove(direction);
     }
 
-    private void HandleAim()
+    private void HandleAim(Vector2 screenPosition)
     {
         Camera cam = Camera.main;
-        if (cam != null) controlling.SetAimPoint(cam.ScreenToWorldPoint(Input.mousePosition));
+        if (CanControl && cam != null) controlling.SetAimPoint(cam.ScreenToWorldPoint(screenPosition));
     }
 
-    private void HandleCombat()
+    private void HandleAimDirection(Vector2 direction)
     {
-        // Clicks on UI must not attack.
-        if (!IsPointerOverUI())
-        {
-            if (GameInput.GetMouseHeld(keys.Attack1MouseIndex)) controlling.DeployAttack1(); // automatic fire
-            if (GameInput.GetMouseClick(keys.Attack2MouseIndex)) controlling.DeployAttack2();
-        }
-
-        if (Input.GetKeyDown(keys.ReloadKey)) controlling.Reload();
-        if (GameInput.GetKeyClick(keys.Skill1Key, keys.Skill1NumpadKey)) controlling.DeploySkill1();
-        if (GameInput.GetKeyClick(keys.Skill2Key, keys.Skill2NumpadKey)) controlling.DeploySkill2();
+        if (!CanControl) return;
+        if (direction == Vector2.zero) controlling.ClearAimPoint();
+        else controlling.SetAimPoint(controlling.Position + direction * 5f);
     }
 
-    private void HandleInteraction()
-    {
-        if (Input.GetKeyDown(keys.InteractKey)) controlling.DeployInteraction();
-    }
-
-    private static bool IsPointerOverUI()
-        => EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
+    private void HandleAttack1() { if (CanControl) controlling.DeployAttack1(); }
+    private void HandleAttack2() { if (CanControl) controlling.DeployAttack2(); }
+    private void HandleSkill1() { if (CanControl) controlling.DeploySkill1(); }
+    private void HandleSkill2() { if (CanControl) controlling.DeploySkill2(); }
+    private void HandleReload() { if (CanControl) controlling.Reload(); }
+    private void HandleInteract() { if (CanControl) controlling.DeployInteraction(); }
     #endregion
-}
-
-[Serializable]
-public class KeyMapBinding
-{
-    [FormerlySerializedAs("BasicAttackMouseIndex")] public int Attack1MouseIndex = 0; // left mouse
-    [FormerlySerializedAs("HeavyAttackMouseIndex")] public int Attack2MouseIndex = 1; // right mouse
-    public KeyCode Skill1Key = KeyCode.Alpha1;
-    public KeyCode Skill1NumpadKey = KeyCode.Keypad1;
-    public KeyCode Skill2Key = KeyCode.Alpha2;
-    public KeyCode Skill2NumpadKey = KeyCode.Keypad2;
-    public KeyCode ReloadKey = KeyCode.R;
-    public KeyCode InteractKey = KeyCode.F;
 }

@@ -3,7 +3,8 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // Passive: does nothing until Pawn.Init calls Init.
-public class PawnWeapon : MonoBehaviour, ITick
+[DefaultExecutionOrder(200)]
+public class PawnWeapon : MonoBehaviour, ITick, ILateTick
 {
     #region Inspector
     [Header("Weapon Visual")]
@@ -22,8 +23,8 @@ public class PawnWeapon : MonoBehaviour, ITick
     [SerializeField, Min(1f)] private float maxRangeMultiplier = 2f;
 
     [Header("Spread (degrees)")]
-    [SerializeField, Min(0f)] private float spreadPerShot = 0.6f;
-    [SerializeField, Min(0f)] private float maxBloom = 8f;
+    [SerializeField, Min(0f)] private float spreadPerShot = 1.2f;
+    [SerializeField, Min(0f)] private float maxBloom = 12f;
     [SerializeField, Min(0f)] private float recoverPerSecond = 20f;
     #endregion
 
@@ -144,7 +145,19 @@ public class PawnWeapon : MonoBehaviour, ITick
 
         weaponRenderer.sprite = Current.VisualSprite;
         weaponRenderer.enabled = true;
+        FlipVisual();
     }
+
+    // flipY, not flipX: the gun is already rotated to the aim, it is only upside down on the left.
+    private void FlipVisual()
+    {
+        if (weaponRenderer == null || owner == null) return;
+
+        float x = owner.LookDirection.x;
+        if (Mathf.Abs(x) > 0.05f) weaponRenderer.flipY = x < 0f; // no flicker when aiming up or down
+    }
+
+    public void LateTick(float dt) => FlipVisual();
 
     private void HideVisual()
     {
