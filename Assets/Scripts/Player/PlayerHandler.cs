@@ -28,16 +28,23 @@ public class PlayerHandler : MonoBehaviour
     #endregion
 
     public Pawn Controlling => controlling;
-    public Weapon CurrentWeapon { get; private set; } // own copy, kept until switched
+    
+    [field: NonSerialized]
+    public Weapon CurrentWeapon { get; private set; }
 
     #region Weapon
     public bool SwitchWeapon(int id) => Equip(weaponLibrary != null ? weaponLibrary.CreateCopy(id) : null);
 
     private bool Equip(Weapon copy)
     {
-        if (copy == null) return false;
+        if (copy == null)
+        {
+            Debug.Log($"The Copy is null");
+            return false;
+        }
         CurrentWeapon = copy;
         if (controlling != null) controlling.Init(copy);
+        Debug.Log("Copied");
         return true;
     }
     #endregion
@@ -69,6 +76,8 @@ public class PlayerHandler : MonoBehaviour
 
     private void TakeControl()
     {
+        Debug.LogWarning($"[PH] TakeControl: controlling={controlling}, weapon={(CurrentWeapon == null ? "none" : "exists")}", this);
+
         SetControllerType(ControllerType.Player);
         SetEnemyLayer(enemyLayer);
         if (controlling == null) return;
@@ -132,6 +141,7 @@ public class PlayerHandler : MonoBehaviour
 
     private void Start()
     {
+        Debug.LogWarning($"[PH] Start: controlling={controlling}, prefab={startingPrefab}", this);
         if (controlling == null && startingPrefab != null) SpawnAndPossess(startingPrefab);
     }
 

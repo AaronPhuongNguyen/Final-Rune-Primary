@@ -26,6 +26,8 @@ public class PawnWeapon : MonoBehaviour, ITick, ILateTick
     [SerializeField, Min(0f)] private float spreadPerShot = 0.6f;
     [SerializeField, Min(0f)] private float maxBloom = 6f;
     [SerializeField, Min(0f)] private float recoverPerSecond = 20f;
+    [Tooltip("Pause after the last shot before accuracy recovers.")]
+    [SerializeField, Min(0f)] private float recoveryDelay = 0.08f;
     #endregion
 
     #region Final Values
@@ -49,13 +51,24 @@ public class PawnWeapon : MonoBehaviour, ITick, ILateTick
     public float RPM => Mathf.Max(1f, Final(Current.RPM, RPM_Ampl) * owner.AttackSpeedMultiplier);
     public float MuzzleVelocity => Mathf.Max(1f, Final(Current.MuzzleVelocity, MuzzleVelocity_Ampl));
     public float HitDelay => delayTime * 150f / MuzzleVelocity;
-    public float SpreadAngle => Mathf.Atan(1f - Precision) * Mathf.Rad2Deg + bloom;
+
+    // 0 on the first shot, grows slowly at first, then faster, up to the maximum.
+    public float SpreadAngle
+    {
+        get
+        {
+            float t = maxBloom > 0f ? bloom / maxBloom : 1f;
+            float maxSpread = Mathf.Atan(1f - Precision) * Mathf.Rad2Deg + maxBloom;
+            return maxSpread * t * t;
+        }
+    }
 
     private static float Final(float value, AttributeAmplification a)
         => (value + a.FlatBonus + value * a.PercentBonus) * (1f + a.TotalBonus);
     #endregion
 
     #region State
+    [field: NonSerialized] // stays null across a script reload
     public Weapon Current { get; private set; }
     public int Ammo { get; private set; }
     public bool IsReloading { get; private set; }
@@ -73,8 +86,8 @@ public class PawnWeapon : MonoBehaviour, ITick, ILateTick
     }
 
     private Pawn owner;
-    private AudioEmitter emitter;    
-    private float cooldown, reloadLeft, reloadDuration, bloom, carryBonus;
+    private AudioEmitter emitter;
+    private float cooldown, reloadLeft, reloadDuration, bloom, carryBonus, idleTime;
     private AttributeAmplification carryTarget;
     private CameraManager cam => CameraManager.instance;
 
@@ -102,7 +115,7 @@ public class PawnWeapon : MonoBehaviour, ITick, ILateTick
         Current.Preload();
         ShowVisual();
         Ammo = MaxMagazine;
-        cooldown = bloom = 0f;
+        cooldown = bloom = idleTime = 0f;
 
         // Manipulation below 1 slows the carrier, above 1 speeds it up.
         carryTarget = owner.GetAttribute().Speed_Ampl;
@@ -126,6 +139,7 @@ public class PawnWeapon : MonoBehaviour, ITick, ILateTick
         pending.Clear();
         for (int i = flying.Count - 1; i >= 0; i--) Return(flying[i]);
 
+        Shot -= ShakeAfterShot; // otherwise every Init adds another shake
         if (owner != null)
         {
             owner.Attack1Deployed -= HandleAttack;
@@ -205,6 +219,7 @@ public class PawnWeapon : MonoBehaviour, ITick, ILateTick
 
         cooldown += 60f / RPM;
         Ammo--;
+        idleTime = 0f;
 
         float spread = SpreadAngle;
         Vector2 direction = GFunctions.DirectionOf(
@@ -269,7 +284,11 @@ public class PawnWeapon : MonoBehaviour, ITick, ILateTick
         if (owner == null) return;
 
         cooldown = Mathf.Max(cooldown - dt, -dt); // keeps the true RPM at any frame rate
-        bloom = Mathf.MoveTowards(bloom, 0f, recoverPerSecond * Stability * dt);
+
+        // Recover only after the player stops shooting.
+        idleTime += dt;
+        if (idleTime > 60f / RPM + recoveryDelay)
+            bloom = Mathf.MoveTowards(bloom, 0f, recoverPerSecond * Stability * dt);
 
         if (IsReloading && (reloadLeft -= dt) <= 0f) FinishReload();
 
@@ -331,7 +350,7 @@ public class PawnWeapon : MonoBehaviour, ITick, ILateTick
     private void ShakeAfterShot(float v)
     {
         if (cam == null) return;
-        CameraManager.Impact(EffectWeight.Light, 1 + v);
+        CameraManager.Shake(0.1f + v,0.1f + v,ShakeMode.Both);
     }
     #endregion
 }
