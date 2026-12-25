@@ -19,6 +19,12 @@ public class WeaponLibrary : ScriptableObject
     public Weapon CreateCopy(int id) => Get(id)?.Clone();
     public Weapon CreateCopy(string weaponName) => Get(weaponName)?.Clone();
 
+    // Loads every weapon's sounds early, so the first shot isn't silent or late.
+    public void Preload()
+    {
+        foreach (var weapon in weapons) weapon.Preload();
+    }
+
     private void OnValidate()
     {
         for (int i = 0; i < weapons.Count; i++) weapons[i].ID = i;
@@ -52,4 +58,15 @@ public class Weapon
     [Min(1)] public int MuzzleVelocity = 150;
 
     public Weapon Clone() => (Weapon)MemberwiseClone();
+
+    public void Preload()
+    {
+        Load(ShootingSound);
+        Load(ReloadingSound);
+    }
+
+    private static void Load(AudioClip clip)
+    {
+        if (clip != null && clip.loadState == AudioDataLoadState.Unloaded) clip.LoadAudioData();
+    }
 }

@@ -6,6 +6,12 @@ using UnityEngine;
 public class PawnWeapon : MonoBehaviour, ITick
 {
     #region Inspector
+    [Header("Weapon Visual")]
+    [Tooltip("Empty = one is created under the pawn's aim pivot.")]
+    [SerializeField] private SpriteRenderer weaponRenderer;
+    [Tooltip("Distance from the pivot, for a created renderer.")]
+    [SerializeField] private float holdDistance = 0.4f;
+
     [Header("Bullet")]
     [SerializeField] private BulletVisual bulletPrefab;
     [Tooltip("Walls and cover. Enemies come from the pawn's enemy layer.")]
@@ -16,8 +22,8 @@ public class PawnWeapon : MonoBehaviour, ITick
     [SerializeField, Min(1f)] private float maxRangeMultiplier = 2f;
 
     [Header("Spread (degrees)")]
-    [SerializeField, Min(0f)] private float spreadPerShot = 1.2f;
-    [SerializeField, Min(0f)] private float maxBloom = 12f;
+    [SerializeField, Min(0f)] private float spreadPerShot = 0.6f;
+    [SerializeField, Min(0f)] private float maxBloom = 8f;
     [SerializeField, Min(0f)] private float recoverPerSecond = 20f;
     #endregion
 
@@ -91,6 +97,8 @@ public class PawnWeapon : MonoBehaviour, ITick
         if (wanted != pooledPrefab) ClearPool();
         pooledPrefab = wanted;
 
+        Current.Preload();
+        ShowVisual();
         Ammo = MaxMagazine;
         cooldown = bloom = 0f;
 
@@ -99,6 +107,7 @@ public class PawnWeapon : MonoBehaviour, ITick
         carryBonus = Manipulation - 1f;
         carryTarget.TotalBonus += carryBonus;
 
+        PrewarmBullets();
         owner.Attack1Deployed += HandleAttack;
         owner.Died += CancelReload;
         if (enabled) TickManager.AddTick(this); // not isActiveAndEnabled: false during a respawn
@@ -108,6 +117,7 @@ public class PawnWeapon : MonoBehaviour, ITick
     public void Shutdown()
     {
         TickManager.RemoveTick(this);
+        HideVisual();
         CancelReload();
         pending.Clear();
         for (int i = flying.Count - 1; i >= 0; i--) Return(flying[i]);
@@ -124,6 +134,44 @@ public class PawnWeapon : MonoBehaviour, ITick
 
     private void OnDisable() => Shutdown();
     private void OnDestroy() => ClearPool();
+    #endregion
+
+    #region Visual
+    private void ShowVisual()
+    {
+        if (Current == null || Current.VisualSprite == null) return; // stays hidden
+        if (weaponRenderer == null) weaponRenderer = CreateRenderer();
+
+        weaponRenderer.sprite = Current.VisualSprite;
+        weaponRenderer.enabled = true;
+    }
+
+    private void HideVisual()
+    {
+        if (weaponRenderer == null) return;
+        weaponRenderer.enabled = false;
+        weaponRenderer.sprite = null;
+    }
+
+    // The weapon sprite should point right.
+    private SpriteRenderer CreateRenderer()
+    {
+        SpriteRenderer body = GetComponentInChildren<SpriteRenderer>(); // looked up before adding ours
+
+        var child = new GameObject("WeaponVisual");
+        child.layer = gameObject.layer;
+        child.transform.SetParent(owner.AimPivot, false);
+        child.transform.localPosition = GFunctions.DirectionOf(owner.ArtAngle) * holdDistance;
+        child.transform.localRotation = Quaternion.Euler(0f, 0f, owner.ArtAngle);
+
+        var created = child.AddComponent<SpriteRenderer>();
+        if (body != null) // draw above the body
+        {
+            created.sortingLayerID = body.sortingLayerID;
+            created.sortingOrder = body.sortingOrder + 1;
+        }
+        return created;
+    }
     #endregion
 
     #region Shooting
@@ -235,6 +283,24 @@ public class PawnWeapon : MonoBehaviour, ITick
         if (bullet == null) return;
         bullet.gameObject.SetActive(false);
         pool.Push(bullet);
+    }
+
+    // Created now, so the first burst doesn't Instantiate while firing.
+    private void PrewarmBullets()
+    {
+        if (pooledPrefab == null)
+        {
+            Debug.LogWarning($"{name}: no BulletVisual for {Current.Name}.", this);
+            return;
+        }
+
+        int needed = Mathf.Min(32, Mathf.CeilToInt(HitDelay * RPM / 60f) + 2);
+        while (pool.Count + flying.Count < needed)
+        {
+            BulletVisual bullet = Instantiate(pooledPrefab);
+            bullet.gameObject.SetActive(false);
+            pool.Push(bullet);
+        }
     }
 
     private void ClearPool()

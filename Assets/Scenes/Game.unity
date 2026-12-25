@@ -1958,6 +1958,7 @@ MonoBehaviour:
   - {fileID: 8300000, guid: cd8bd482d2b038943ab6236576347ef6, type: 3}
   crossfadeTime: 1.5
   sfxVoices: 16
+  voicesPerClip: 4
   sfxBuffer: 16
   sfxMaxDelay: 0.15
   duckedMusic: 0.3
@@ -2423,6 +2424,8 @@ MonoBehaviour:
   enemyLayer:
     serializedVersion: 2
     m_Bits: 128
+  weaponLibrary: {fileID: 11400000, guid: e425cb510c7859544a165bfa9fd9ad60, type: 2}
+  startingWeaponID: 0
   spawnPoint: {fileID: 1960810263}
   spawnParent: {fileID: 1960810263}
   startingPrefab: {fileID: 3639501671922679630, guid: 9900d5ddcc2970245bbc513cc876cc80, type: 3}
@@ -2434,6 +2437,7 @@ MonoBehaviour:
     Skill1NumpadKey: 257
     Skill2Key: 50
     Skill2NumpadKey: 258
+    ReloadKey: 114
     InteractKey: 102
 --- !u!1 &1986597576
 GameObject:

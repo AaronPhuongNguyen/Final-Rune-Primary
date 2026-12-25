@@ -26,7 +26,6 @@ public class Pawn : MonoBehaviour, ITick, ILateTick, Hurtbox
     [Header("Rotation")]
     [Tooltip("Turned toward where the pawn looks. Empty = the whole pawn.")]
     [SerializeField] private Transform pivot;
-    [SerializeField] private bool snapTo8 = true;
     [Tooltip("Where the art points unrotated: 0 = right, 90 = up.")]
     [SerializeField] private float artAngle;
     [Tooltip("Degrees per second. 0 = instant.")]
@@ -366,11 +365,10 @@ public class Pawn : MonoBehaviour, ITick, ILateTick, Hurtbox
     #region Rotation
     private float pivotAngle;
 
-    private float PivotGoal()
-    {
-        Vector2 look = LookDirection;
-        return GFunctions.AngleOf(snapTo8 ? GFunctions.Snap8(look) : look);
-    }
+    public Transform AimPivot => pivot != null ? pivot : transform;
+    public float ArtAngle => artAngle;
+
+    private float PivotGoal() => GFunctions.AngleOf(LookDirection); // full 360
 
     private void UpdateRotation(float dt)
     {

@@ -21,6 +21,8 @@ public class AudioManager : MonoBehaviour
 
     [Header("SFX")]
     [SerializeField, Range(1, 32)] private int sfxVoices = 16;
+    [Tooltip("Copies of one clip at once. The oldest restarts, so rapid fire never lags.")]
+    [SerializeField, Range(1, 8)] private int voicesPerClip = 4;
     [SerializeField, Min(0)] private int sfxBuffer = 16;
     [Tooltip("A buffered sound older than this is dropped, late sounds feel wrong.")]
     [SerializeField, Min(0f)] private float sfxMaxDelay = 0.15f;
@@ -370,10 +372,27 @@ public class AudioManager : MonoBehaviour
     {
         if (!IsLoaded(request.Clip)) return false;
 
+        int free = -1, oldestSame = -1, same = 0;
         for (int i = 0; i < sfx.Length; i++)
         {
+            if (!sfx[i].isPlaying)
+            {
+                if (free < 0) free = i;
+            }
+            else if (sfx[i].clip == request.Clip)
+            {
+                same++;
+                if (oldestSame < 0 || sfxStarted[i] < sfxStarted[oldestSame]) oldestSame = i;
+            }
+        }
+
+        // Too many copies, or no free voice: restart the oldest copy right now.
+        int index = same >= voicesPerClip || free < 0 ? oldestSame : free;
+        if (index >= 0)
+        {
+            int i = index;
             AudioSource source = sfx[i];
-            if (source.isPlaying) continue;
+            source.Stop();
 
             source.clip = request.Clip;
             source.pitch = request.Pitch;

@@ -131,6 +131,11 @@ public class PlayerHandler : MonoBehaviour, ITick
     #endregion
 
     #region Unity & Tick
+    private void Awake()
+    {
+        if (weaponLibrary != null) weaponLibrary.Preload();
+    }
+
     private void Start()
     {
         if (controlling == null && startingPrefab != null) SpawnAndPossess(startingPrefab);
