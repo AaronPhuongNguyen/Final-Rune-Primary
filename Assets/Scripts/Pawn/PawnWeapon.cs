@@ -1,0 +1,247 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+// Passive: does nothing until Pawn.Init calls Init.
+public class PawnWeapon : MonoBehaviour, ITick
+{
+    #region Inspector
+    [Header("Bullet")]
+    [SerializeField] private BulletVisual bulletPrefab;
+    [Tooltip("Walls and cover. Enemies come from the pawn's enemy layer.")]
+    [SerializeField] private LayerMask obstacleLayer;
+    [SerializeField, Min(0f)] private float muzzleOffset = 0.6f;
+    [Tooltip("Hit delay in seconds at MuzzleVelocity 150.")]
+    [SerializeField, Min(0f)] private float delayTime = 0.2f;
+    [SerializeField, Min(1f)] private float maxRangeMultiplier = 2f;
+
+    [Header("Spread (degrees)")]
+    [SerializeField, Min(0f)] private float spreadPerShot = 1.2f;
+    [SerializeField, Min(0f)] private float maxBloom = 12f;
+    [SerializeField, Min(0f)] private float recoverPerSecond = 20f;
+    #endregion
+
+    #region Final Values
+    public readonly AttributeAmplification Damage_Ampl = new AttributeAmplification();
+    public readonly AttributeAmplification Precision_Ampl = new AttributeAmplification();
+    public readonly AttributeAmplification Stability_Ampl = new AttributeAmplification();
+    public readonly AttributeAmplification EffectiveRange_Ampl = new AttributeAmplification();
+    public readonly AttributeAmplification Manipulation_Ampl = new AttributeAmplification();
+    public readonly AttributeAmplification ReloadingTime_Ampl = new AttributeAmplification();
+    public readonly AttributeAmplification Magazine_Ampl = new AttributeAmplification();
+    public readonly AttributeAmplification RPM_Ampl = new AttributeAmplification();
+    public readonly AttributeAmplification MuzzleVelocity_Ampl = new AttributeAmplification();
+
+    public float Damage => Mathf.Max(0f, Final(Current.Damage, Damage_Ampl));
+    public float Precision => Mathf.Clamp(Final(Current.Precision, Precision_Ampl), 0.01f, 1f);
+    public float Stability => Mathf.Max(0.1f, Final(Current.Stability, Stability_Ampl));
+    public float EffectiveRange => Mathf.Max(0.1f, Final(Current.EffectiveRange, EffectiveRange_Ampl));
+    public float Manipulation => Mathf.Max(0.1f, Final(Current.Manipulation, Manipulation_Ampl));
+    public float ReloadingTime => Mathf.Max(0f, Final(Current.ReloadingTime, ReloadingTime_Ampl)) / Manipulation;
+    public int MaxMagazine => Mathf.Max(1, Mathf.RoundToInt(Final(Current.MaxMagazine, Magazine_Ampl)));
+    public float RPM => Mathf.Max(1f, Final(Current.RPM, RPM_Ampl) * owner.AttackSpeedMultiplier);
+    public float MuzzleVelocity => Mathf.Max(1f, Final(Current.MuzzleVelocity, MuzzleVelocity_Ampl));
+    public float HitDelay => delayTime * 150f / MuzzleVelocity;
+    public float SpreadAngle => Mathf.Atan(1f - Precision) * Mathf.Rad2Deg + bloom;
+
+    private static float Final(float value, AttributeAmplification a)
+        => (value + a.FlatBonus + value * a.PercentBonus) * (1f + a.TotalBonus);
+    #endregion
+
+    #region State
+    public Weapon Current { get; private set; }
+    public int Ammo { get; private set; }
+    public bool IsReloading { get; private set; }
+    public float ReloadProgress => IsReloading ? 1f - reloadLeft / Mathf.Max(0.01f, reloadDuration) : 0f;
+
+    public event Action<float> Shot;           // recoil strength, for camera shake
+    public event Action<int, int> AmmoChanged; // current, max
+    public event Action ReloadStarted, ReloadFinished;
+    public event Action<DamageResult> Hit;
+
+    private struct PendingHit
+    {
+        public ShotHit Shot;
+        public float TimeLeft, Damage, Range;
+    }
+
+    private Pawn owner;
+    private AudioEmitter emitter;
+    private float cooldown, reloadLeft, reloadDuration, bloom, carryBonus;
+    private AttributeAmplification carryTarget;
+
+    private readonly List<PendingHit> pending = new List<PendingHit>();
+    private readonly Stack<BulletVisual> pool = new Stack<BulletVisual>();
+    private readonly List<BulletVisual> flying = new List<BulletVisual>();
+    private BulletVisual pooledPrefab;
+    #endregion
+
+    #region Init
+    // Safe to call again, e.g. to switch weapon or after a respawn.
+    public void Init(Pawn pawn, Weapon weapon)
+    {
+        Shutdown();
+        if (pawn == null || weapon == null) return;
+
+        owner = pawn;
+        Current = weapon;
+        if (!TryGetComponent(out emitter)) emitter = gameObject.AddComponent<AudioEmitter>();
+
+        BulletVisual wanted = weapon.BulletPrefab != null ? weapon.BulletPrefab : bulletPrefab;
+        if (wanted != pooledPrefab) ClearPool();
+        pooledPrefab = wanted;
+
+        Ammo = MaxMagazine;
+        cooldown = bloom = 0f;
+
+        // Manipulation below 1 slows the carrier, above 1 speeds it up.
+        carryTarget = owner.GetAttribute().Speed_Ampl;
+        carryBonus = Manipulation - 1f;
+        carryTarget.TotalBonus += carryBonus;
+
+        owner.Attack1Deployed += HandleAttack;
+        owner.Died += CancelReload;
+        if (enabled) TickManager.AddTick(this); // not isActiveAndEnabled: false during a respawn
+        AmmoChanged?.Invoke(Ammo, MaxMagazine);
+    }
+
+    public void Shutdown()
+    {
+        TickManager.RemoveTick(this);
+        CancelReload();
+        pending.Clear();
+        for (int i = flying.Count - 1; i >= 0; i--) Return(flying[i]);
+
+        if (owner != null)
+        {
+            owner.Attack1Deployed -= HandleAttack;
+            owner.Died -= CancelReload;
+        }
+        if (carryTarget != null) carryTarget.TotalBonus -= carryBonus;
+        carryTarget = null;
+        owner = null;
+    }
+
+    private void OnDisable() => Shutdown();
+    private void OnDestroy() => ClearPool();
+    #endregion
+
+    #region Shooting
+    private void HandleAttack() => TryShoot();
+
+    // Fires one bullet if the gun is ready. Call every frame for automatic fire.
+    public bool TryShoot()
+    {
+        if (owner == null || !owner.CanAct || IsReloading || cooldown > 0f) return false;
+        if (Ammo <= 0)
+        {
+            Reload();
+            return false;
+        }
+
+        cooldown += 60f / RPM;
+        Ammo--;
+
+        float spread = SpreadAngle;
+        Vector2 direction = GFunctions.DirectionOf(
+            GFunctions.AngleOf(owner.LookDirection) + RNG.GetFloat(-spread, spread));
+        bloom = Mathf.Min(maxBloom, bloom + spreadPerShot / (Precision * Stability));
+
+        Fire(direction);
+
+        if (Current.ShootingSound != null) emitter.PlaySfx(Current.ShootingSound);
+        Shot?.Invoke(1f / Stability);
+        AmmoChanged?.Invoke(Ammo, MaxMagazine);
+        if (Ammo <= 0) Reload();
+        return true;
+    }
+
+    private void Fire(Vector2 direction)
+    {
+        float range = EffectiveRange;
+        ShotHit shot = AttackCaster.Trace(owner.GetAttribute(), owner.Position, direction,
+            range * maxRangeMultiplier, owner.EnemyLayer, obstacleLayer);
+
+        // Damage and range are fixed at the moment of firing.
+        var hit = new PendingHit { Shot = shot, TimeLeft = HitDelay, Damage = Damage, Range = range };
+        if (shot.Victim != null) pending.Add(hit);
+
+        if (pooledPrefab == null) return;
+        BulletVisual bullet = pool.Count > 0 ? pool.Pop() : Instantiate(pooledPrefab);
+        flying.Add(bullet);
+
+        // A target closer than the muzzle must not make the bullet fly backwards.
+        Vector2 muzzle = owner.Position + direction * Mathf.Min(muzzleOffset, shot.Distance);
+        bullet.Launch(muzzle, shot.Point, HitDelay, Return);
+    }
+    #endregion
+
+    #region Reloading
+    public bool Reload()
+    {
+        if (owner == null || owner.IsDead || IsReloading || Ammo >= MaxMagazine) return false;
+
+        IsReloading = true;
+        reloadLeft = reloadDuration = ReloadingTime;
+        if (Current.ReloadingSound != null) emitter.PlaySfx(Current.ReloadingSound);
+        ReloadStarted?.Invoke();
+        return true;
+    }
+
+    public void CancelReload() => IsReloading = false;
+
+    private void FinishReload()
+    {
+        IsReloading = false;
+        Ammo = MaxMagazine;
+        AmmoChanged?.Invoke(Ammo, MaxMagazine);
+        ReloadFinished?.Invoke();
+    }
+    #endregion
+
+    #region Tick
+    public void Tick(float dt)
+    {
+        if (owner == null) return;
+
+        cooldown = Mathf.Max(cooldown - dt, -dt); // keeps the true RPM at any frame rate
+        bloom = Mathf.MoveTowards(bloom, 0f, recoverPerSecond * Stability * dt);
+
+        if (IsReloading && (reloadLeft -= dt) <= 0f) FinishReload();
+
+        for (int i = pending.Count - 1; i >= 0; i--)
+        {
+            if (i >= pending.Count) continue; // a Hit listener may clear the list
+            PendingHit hit = pending[i];
+            hit.TimeLeft -= dt;
+            if (hit.TimeLeft > 0f)
+            {
+                pending[i] = hit;
+                continue;
+            }
+
+            pending.RemoveAt(i);
+            DamageResult result = AttackCaster.BulletCaster(owner.GetAttribute(), hit.Shot, hit.Damage, hit.Range);
+            if (result.Victim != null) Hit?.Invoke(result);
+            if (owner == null) return; // a listener may have switched us off
+        }
+    }
+    #endregion
+
+    #region Pool
+    private void Return(BulletVisual bullet)
+    {
+        flying.Remove(bullet);
+        if (bullet == null) return;
+        bullet.gameObject.SetActive(false);
+        pool.Push(bullet);
+    }
+
+    private void ClearPool()
+    {
+        foreach (var bullet in pool)
+            if (bullet != null) Destroy(bullet.gameObject);
+        pool.Clear();
+    }
+    #endregion
+}

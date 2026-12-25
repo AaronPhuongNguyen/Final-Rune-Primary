@@ -4,6 +4,9 @@ using UnityEngine;
 
 public enum MoveType { Normal, Slide, Teleport }
 
+// Counter-clockwise from the right, 45 degrees apart.
+public enum Direction8 { Right, UpRight, Up, UpLeft, Left, DownLeft, Down, DownRight }
+
 public static class GFunctions
 {
     #region Movement
@@ -77,6 +80,40 @@ public static class GFunctions
         && current == id;
     #endregion
 
+    #region Rotation
+    // Degrees, 0 = right, 90 = up.
+    public static float AngleOf(Vector2 direction)
+        => Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
+
+    public static Vector2 DirectionOf(float angle)
+    {
+        float radians = angle * Mathf.Deg2Rad;
+        return new Vector2(Mathf.Cos(radians), Mathf.Sin(radians));
+    }
+
+    public static Direction8 ToDirection8(Vector2 direction)
+        => (Direction8)(Mathf.RoundToInt(AngleOf(direction) / 45f) & 7);
+
+    public static Vector2 Snap8(Vector2 direction)
+        => direction == Vector2.zero ? Vector2.zero : DirectionOf((int)ToDirection8(direction) * 45f);
+
+    // Turns obj so its art points at worldAngle, also under mirrored (negative X) scales.
+    // artAngle: where the art points unrotated (0 = right, 90 = up). Parents must be unrotated.
+    public static void RotateTo(Transform obj, float worldAngle, float artAngle = 0f)
+    {
+        if (obj == null) return;
+
+        if (obj.localScale.x < 0f) artAngle = 180f - artAngle;
+        if (obj.parent != null && obj.parent.lossyScale.x < 0f) worldAngle = 180f - worldAngle;
+        obj.localRotation = Quaternion.Euler(0f, 0f, worldAngle - artAngle);
+    }
+
+    public static void RotateThis(Transform obj, Vector2 direction, float artAngle = 0f)
+    {
+        if (direction != Vector2.zero) RotateTo(obj, AngleOf(direction), artAngle);
+    }
+    #endregion
+
     #region Combat Calculation
     private const float DefenseEfficiencyThreshold = 60f;
 
@@ -107,7 +144,7 @@ public static class GFunctions
         };
         damage *= Mathf.Max(0f, 1f - resistance) * Mathf.Max(0f, 1f - victim.DamageReduction);
 
-        info.IsCrit = attacker != null && RNG.GetFloat(0f, 1f) < attacker.CritRate;
+        info.IsCrit = attacker != null && RNG.GetPercent() < attacker.CritRate;
         if (info.IsCrit) damage *= attacker.CritDamage;
 
         info.FinalDamage = damage;

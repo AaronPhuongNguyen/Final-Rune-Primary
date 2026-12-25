@@ -1,6 +1,14 @@
 using UnityEngine;
 using System.Collections.Generic;
 
+// Where a bullet will end up. Victim == null means a wall or nothing.
+public struct ShotHit
+{
+    public PawnAttribute Victim;
+    public Vector2 Point;
+    public float Distance;
+}
+
 public static class AttackCaster
 {
     #region Caster
@@ -32,6 +40,51 @@ public static class AttackCaster
         if (hitPoint.HasValue) PopUpManager.ShowDamage(result, hitPoint.Value);
         ApplyLifesteal(attacker, type, dealt);
         return result;
+    }
+
+    // For OnTriggerEnter2D, grenades, melee...
+    public static DamageResult Caster(PawnAttribute attacker, Collider2D target, float damage,
+        DamageType type = DamageType.Physical)
+        => target != null && TryGetTarget(target, attacker, out var victim)
+            ? Caster(attacker, victim, damage, type, target.bounds.center)
+            : default;
+    #endregion
+
+    #region Bullets
+    // Full damage up to effectiveRange, then damage * range / (range + distance).
+    public static float Falloff(float damage, float distance, float effectiveRange)
+        => distance <= effectiveRange ? damage : damage * (effectiveRange / (effectiveRange + distance));
+
+    // Finds what a bullet would hit without damaging it, so the damage can come later.
+    public static ShotHit Trace(PawnAttribute attacker, Vector2 origin, Vector2 direction, float range,
+        LayerMask enemies, LayerMask obstacles)
+    {
+        direction = direction.normalized;
+
+        foreach (var hit in Physics2D.RaycastAll(origin, direction, range, enemies | obstacles))
+        {
+            if (TryGetTarget(hit.collider, attacker, out var victim))
+                return new ShotHit { Victim = victim, Point = hit.point, Distance = hit.distance };
+
+            // Triggers and corpses don't stop bullets.
+            bool solid = !hit.collider.isTrigger && (obstacles.value & (1 << hit.collider.gameObject.layer)) != 0;
+            if (solid) return new ShotHit { Point = hit.point, Distance = hit.distance };
+        }
+
+        return new ShotHit { Point = origin + direction * range, Distance = range };
+    }
+
+    public static DamageResult BulletCaster(PawnAttribute attacker, in ShotHit shot, float damage,
+        float effectiveRange, DamageType type = DamageType.Physical)
+        => Caster(attacker, shot.Victim, Falloff(damage, shot.Distance, effectiveRange), type, shot.Point);
+
+    // Instant bullet.
+    public static DamageResult BulletCaster(PawnAttribute attacker, float damage, Vector2 origin,
+        Vector2 direction, float effectiveRange, float maxRange, LayerMask enemies, LayerMask obstacles,
+        DamageType type = DamageType.Physical)
+    {
+        ShotHit shot = Trace(attacker, origin, direction, maxRange, enemies, obstacles);
+        return BulletCaster(attacker, shot, damage, effectiveRange, type);
     }
     #endregion
 
@@ -86,6 +139,11 @@ public static class AttackCaster
         return HitFirst(hits, attacker, damage, type);
     }
 
+    // Stops at 'to'.
+    public static DamageResult Raycaster(PawnAttribute attacker, float damage, DamageType type,
+        Vector2 from, Vector2 to, LayerMask mask)
+        => Raycaster(attacker, damage, type, from, to, Vector2.Distance(from, to), mask);
+
     public static DamageResult CircleCaster(PawnAttribute attacker, float damage, DamageType type,
         Vector2 from, Vector2 to, float radius, float range, LayerMask mask)
     {
@@ -97,7 +155,7 @@ public static class AttackCaster
         Vector2 from, Vector2 to, Vector2 size, float range, LayerMask mask)
     {
         Vector2 dir = (to - from).normalized;
-        var hits = Physics2D.BoxCastAll(from, size, Angle(dir), dir, range, mask);
+        var hits = Physics2D.BoxCastAll(from, size, GFunctions.AngleOf(dir), dir, range, mask);
         return HitFirst(hits, attacker, damage, type);
     }
     #endregion
@@ -121,11 +179,21 @@ public static class AttackCaster
     public static List<DamageResult> BoxAoE(PawnAttribute attacker, float damage, DamageType type,
         Vector2 center, Vector2 size, float angle, LayerMask mask)
         => HitAll(Physics2D.OverlapBoxAll(center, size, angle, mask), attacker, damage, type);
+
+    // Shotgun blast, flamethrower. angle is the full width of the cone.
+    public static List<DamageResult> ConeAoE(PawnAttribute attacker, float damage, DamageType type,
+        Vector2 origin, Vector2 direction, float angle, float radius, LayerMask mask)
+    {
+        var colliders = new List<Collider2D>();
+        foreach (var col in Physics2D.OverlapCircleAll(origin, radius, mask))
+            if (Vector2.Angle(direction, (Vector2)col.bounds.center - origin) <= angle * 0.5f)
+                colliders.Add(col);
+
+        return HitAll(colliders, attacker, damage, type);
+    }
     #endregion
 
     #region Helpers
-    private static float Angle(Vector2 dir) => Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
-
     // Looks for a Hurtbox on the collider or its parents. Skips the attacker and dead targets.
     private static bool TryGetTarget(Collider2D col, PawnAttribute attacker, out PawnAttribute target)
     {
@@ -157,6 +225,7 @@ public static class AttackCaster
     }
     #endregion
 }
+
 public struct DamageResult
 {
     public float RawDamage;
@@ -168,15 +237,12 @@ public struct DamageResult
     public PawnAttribute Attacker;
     public PawnAttribute Victim;
 }
-public enum DamageType
-{
-    Physical,
-    Magical,
-    True,
-    Anomaly
-}
+
+public enum DamageType { Physical, Magical, True, Anomaly }
+
 public delegate void CombatEvent(ref DamageResult result);
+
 public interface Hurtbox
 {
-    public PawnAttribute GetAttribute();
+    PawnAttribute GetAttribute();
 }

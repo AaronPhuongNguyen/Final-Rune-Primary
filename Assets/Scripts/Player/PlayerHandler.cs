@@ -14,6 +14,10 @@ public class PlayerHandler : MonoBehaviour, ITick
     [Header("Targeting")]
     [SerializeField] private LayerMask enemyLayer;
 
+    [Header("Weapon")]
+    [SerializeField] private WeaponLibrary weaponLibrary;
+    [SerializeField, Min(0)] private int startingWeaponID;
+
     [Header("Spawning")]
     [Tooltip("Spawned here. Without one, the position of this object is used.")]
     [SerializeField] private Transform spawnPoint;
@@ -28,12 +32,27 @@ public class PlayerHandler : MonoBehaviour, ITick
     #endregion
 
     public Pawn Controlling => controlling;
+    public Weapon CurrentWeapon { get; private set; } // own copy, kept until switched
+
+    #region Weapon
+    public bool SwitchWeapon(int id) => Equip(weaponLibrary != null ? weaponLibrary.CreateCopy(id) : null);
+    public bool SwitchWeapon(string weaponName)
+        => Equip(weaponLibrary != null ? weaponLibrary.CreateCopy(weaponName) : null);
+
+    private bool Equip(Weapon copy)
+    {
+        if (copy == null) return false;
+        CurrentWeapon = copy;
+        if (controlling != null) controlling.Init(copy);
+        return true;
+    }
+    #endregion
 
     #region Possession
     // Switch the player to another pawn. Pass null to release control.
     public void Possess(Pawn pawn)
     {
-        SetControllerType(ControllerType.None);
+        ReleasePawn();
         controlling = pawn;
         if (isActiveAndEnabled) TakeControl();
     }
@@ -58,6 +77,16 @@ public class PlayerHandler : MonoBehaviour, ITick
     {
         SetControllerType(ControllerType.Player);
         SetEnemyLayer(enemyLayer);
+        if (controlling == null) return;
+
+        if (CurrentWeapon == null) SwitchWeapon(startingWeaponID);
+        else if (controlling.CurrentWeapon != CurrentWeapon) controlling.Init(CurrentWeapon);
+    }
+
+    private void ReleasePawn()
+    {
+        SetControllerType(ControllerType.None);
+        if (controlling != null) controlling.ClearAimPoint();
     }
 
     private void SetControllerType(ControllerType type)
@@ -116,7 +145,7 @@ public class PlayerHandler : MonoBehaviour, ITick
     private void OnDisable()
     {
         TickManager.RemoveTick(this);
-        SetControllerType(ControllerType.None);
+        ReleasePawn();
     }
 
     public void Tick(float dt)
@@ -124,6 +153,7 @@ public class PlayerHandler : MonoBehaviour, ITick
         if (!CanControl()) return;
 
         HandleMovement();
+        HandleAim();
         HandleCombat();
         HandleInteraction();
     }
@@ -141,15 +171,22 @@ public class PlayerHandler : MonoBehaviour, ITick
         if (move != Vector2.zero) controlling.CommandMove(move);
     }
 
+    private void HandleAim()
+    {
+        Camera cam = Camera.main;
+        if (cam != null) controlling.SetAimPoint(cam.ScreenToWorldPoint(Input.mousePosition));
+    }
+
     private void HandleCombat()
     {
         // Clicks on UI must not attack.
         if (!IsPointerOverUI())
         {
-            if (GameInput.GetMouseClick(keys.Attack1MouseIndex)) controlling.DeployAttack1();
+            if (GameInput.GetMouseHeld(keys.Attack1MouseIndex)) controlling.DeployAttack1(); // automatic fire
             if (GameInput.GetMouseClick(keys.Attack2MouseIndex)) controlling.DeployAttack2();
         }
 
+        if (Input.GetKeyDown(keys.ReloadKey)) controlling.Reload();
         if (GameInput.GetKeyClick(keys.Skill1Key, keys.Skill1NumpadKey)) controlling.DeploySkill1();
         if (GameInput.GetKeyClick(keys.Skill2Key, keys.Skill2NumpadKey)) controlling.DeploySkill2();
     }
@@ -173,5 +210,6 @@ public class KeyMapBinding
     public KeyCode Skill1NumpadKey = KeyCode.Keypad1;
     public KeyCode Skill2Key = KeyCode.Alpha2;
     public KeyCode Skill2NumpadKey = KeyCode.Keypad2;
+    public KeyCode ReloadKey = KeyCode.R;
     public KeyCode InteractKey = KeyCode.F;
 }

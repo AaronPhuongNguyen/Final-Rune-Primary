@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 
-public class PopUpManager : MonoBehaviour, ITick
+public class PopUpManager : MonoBehaviour, ITick, ILateTick
 {
     #region Inspector
     [Header("Canvas")]
@@ -111,7 +111,7 @@ public class PopUpManager : MonoBehaviour, ITick
     }
 
     // After the camera and targets have moved, so popups don't jitter.
-    private void LateUpdate()
+    public void LateTick(float dt)
     {
         foreach (var view in active) Place(view);
     }

@@ -1,28 +1,13 @@
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Serialization;
 
 public enum ControllerType { None, Player, AI }
-public enum TargetPriority { Nearest, Farthest }
-public enum Facing { Right, Left }
-
-[Flags]
-public enum PawnAction
-{
-    Attack1 = 1 << 0,
-    Attack2 = 1 << 1,
-    Skill1 = 1 << 2,
-    Skill2 = 1 << 3,
-    Dash = 1 << 4,
-    Interact = 1 << 5
-}
-
 // Combat = holding a target and not casting. Moving = moving without a target.
 public enum PawnState { Idle, Moving, Combat, Casting, Dead }
 
-public class Pawn : MonoBehaviour, ITick, Hurtbox
+public class Pawn : MonoBehaviour, ITick, ILateTick, Hurtbox
 {
     #region Inspector
     [Header("Necessary")]
@@ -30,31 +15,22 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     [SerializeField] protected PawnAttribute attribute = new PawnAttribute();
     public ControllerType ControllerType;
 
-    [Header("Auto Aim")]
+    [Header("Targeting")]
     [SerializeField] private LayerMask enemyLayer;
-    [SerializeField] private TargetPriority priority = TargetPriority.Nearest;
     [SerializeField, Min(0f)] private float scanRadius = 6f;
-    [Tooltip("Movement can't turn the pawn for this long after an aimed action.")]
-    [SerializeField, Min(0f)] private float aimLockTime = 0.25f;
-    [SerializeField] private PawnAction autoAimActions = (PawnAction)~0; // everything
     [SerializeField, Min(1)] private int bufferSize = 32;
 
-    [Header("Approach")]
-    [Tooltip("Part of the path to the target covered per action. 1 = right in front of it.")]
-    [SerializeField, Range(0f, 1f)] protected float approachRatio = 1f;
-    [SerializeField, Min(0f)] protected float stopDistance = 0.6f; // gap kept to the target
-    [SerializeField, Min(0.02f)] protected float approachTime = 0.08f;
-    [SerializeField, Min(0f)] protected float whiffStep = 0.3f;    // step when there is no target
-
-    [Header("Movement & Hits")]
+    [Header("Movement")]
     [SerializeField] private bool movable = true;
-    [SerializeField, Min(0f)] protected float attackReach = 1.2f;
-    [Tooltip("Movement input is refused for this long after the state changes.")]
-    [SerializeField, Min(0f)] private float stateChangeTime = 0.3f;
 
-    [Header("Facing")]
-    [Tooltip("On: the art faces right at scale +1. Off: the art faces left, so the flip is reversed.")]
-    [SerializeField] private bool artFacesRight = true;
+    [Header("Rotation")]
+    [Tooltip("Turned toward where the pawn looks. Empty = the whole pawn.")]
+    [SerializeField] private Transform pivot;
+    [SerializeField] private bool snapTo8 = true;
+    [Tooltip("Where the art points unrotated: 0 = right, 90 = up.")]
+    [SerializeField] private float artAngle;
+    [Tooltip("Degrees per second. 0 = instant.")]
+    [SerializeField, Min(0f)] private float turnSpeed;
 
     [Header("Debug")]
     [SerializeField] private PawnState state; // shown for watching, change it with SetState
@@ -62,9 +38,28 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
 
     public virtual PawnAttribute GetAttribute() => attribute;
 
+    #region Weapon Setup
+    private PawnWeapon weapon;
+    public Weapon CurrentWeapon { get; private set; }
+    public PawnWeapon WeaponHandler => weapon;
+
+    // Equips a runtime copy from the WeaponLibrary. Null removes the weapon.
+    public void Init(Weapon newWeapon)
+    {
+        CurrentWeapon = newWeapon;
+        if (weapon == null && !TryGetComponent(out weapon))
+        {
+            if (newWeapon == null) return;
+            weapon = gameObject.AddComponent<PawnWeapon>();
+        }
+        weapon.Init(this, newWeapon);
+    }
+
+    public bool Reload() => weapon != null && CanAct && weapon.Reload();
+    #endregion
+
     #region Commands
     // Controllers (player, AI) call the methods, child classes listen to the events.
-    public event Action CorePassiveTriggered;
     public event Action Attack1Deployed;
     public event Action Attack2Deployed;
     public event Action Skill1Deployed;
@@ -72,34 +67,28 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     public event Action InteractDeployed;
     public event Action<Vector2> MoveCommanded;
 
-    public void TriggerCorePassive() => CorePassiveTriggered?.Invoke();
-    public void DeployAttack1() => Deploy(PawnAction.Attack1, Attack1Deployed);
-    public void DeployAttack2() => Deploy(PawnAction.Attack2, Attack2Deployed);
-    public void DeploySkill1() => Deploy(PawnAction.Skill1, Skill1Deployed);
-    public void DeploySkill2() => Deploy(PawnAction.Skill2, Skill2Deployed);
-    public void DeployInteraction() => Deploy(PawnAction.Interact, InteractDeployed);
+    public void DeployAttack1() => Deploy(Attack1Deployed);
+    public void DeployAttack2() => Deploy(Attack2Deployed);
+    public void DeploySkill1() => Deploy(Skill1Deployed);
+    public void DeploySkill2() => Deploy(Skill2Deployed);
+    public void DeployInteraction() => Deploy(InteractDeployed);
 
-    // Ignored while casting, dead or changing state.
+    // Ignored while casting or dead.
     public void CommandMove(Vector2 direction)
     {
         if (direction == Vector2.zero || !CanMove) return;
 
-        if (!IsAimLocked) TurnTo(direction);
+        FaceDirection(direction);
         GFunctions.MoveThis(transform, direction, MoveSpeed);
         lastMoveTime = Time.time;
         RefreshState();
+        UpdateLook();
         MoveCommanded?.Invoke(direction);
     }
 
-    private void Deploy(PawnAction action, Action deployed)
+    private void Deploy(Action deployed)
     {
-        if (!CanAct) return;
-        if ((autoAimActions & action) != 0)
-        {
-            if (!TryGetTarget(out _)) Scan(); // on demand only, never from Tick
-            AimAtTarget();
-        }
-        deployed?.Invoke();
+        if (CanAct) deployed?.Invoke();
     }
     #endregion
 
@@ -113,12 +102,11 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     public bool IsInCombat => HasTarget;
     public bool IsMoving => Time.time - lastMoveTime <= 0.1f;
     public bool CanAct => isActiveAndEnabled && state != PawnState.Casting && state != PawnState.Dead;
-    public bool IsChangingState => Time.time < stateChangeEndsAt;
-    public bool CanMove => movable && CanAct && !IsChangingState; // actions are not delayed
+    public bool CanMove => movable && CanAct;
     public float TimeInState => Time.time - stateStartTime;
     public float MoveSpeed => attribute.Speed;
 
-    private float stateStartTime, lastMoveTime = float.NegativeInfinity, stateChangeEndsAt;
+    private float stateStartTime, lastMoveTime = float.NegativeInfinity;
 
     // False if nothing changed. Only Revive can leave Dead.
     public bool SetState(PawnState next)
@@ -127,6 +115,9 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
         ChangeState(next);
         return true;
     }
+
+    // Changes on every cancel, so a running reload or skill can check it and stop.
+    protected int ActionId { get; private set; }
 
     public void CancelAction()
     {
@@ -154,16 +145,9 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
         state = next;
         stateStartTime = Time.time;
 
-        // Starting and stopping to walk is exempt, or movement would lock itself.
-        if (!IsLocomotion(previous) || !IsLocomotion(next))
-            stateChangeEndsAt = Time.time + stateChangeTime;
-
         OnStateChanged(previous, next);
         StateChanged?.Invoke(previous, next);
     }
-
-    private static bool IsLocomotion(PawnState value)
-        => value == PawnState.Idle || value == PawnState.Moving;
 
     // The state to rest in when nothing forces another one.
     private PawnState FreeState()
@@ -198,7 +182,7 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
 
         CancelAction();
         ClearEffects();
-        ClearTargets();
+        DropTarget();
         ChangeState(PawnState.Dead);
         Died?.Invoke();
     }
@@ -226,28 +210,9 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     }
     #endregion
 
-    #region Energy & Hits
-    public float Energy => attribute.CurrentEnergy;
-    public float EnergyPercent => attribute.CurrentEnergy / PawnAttribute.MaxEnergy;
-
-    // 1 = normal. 1.3 = 30% faster. Also handy as the animator speed of attack clips.
+    #region Weapon
+    // 1 = normal. 1.3 = 30% faster fire rate.
     public float AttackSpeedMultiplier => Mathf.Max(0.1f, 1f + attribute.AttackSpeed);
-
-    public void FillEnergy() => attribute.CurrentEnergy = PawnAttribute.MaxEnergy;
-
-    // Single target hit within attackReach.
-    protected bool Strike(Collider2D target, float damage, DamageType type = DamageType.Physical)
-    {
-        if (target == null || !target.gameObject.activeInHierarchy) return false;
-        if (DistanceTo(target) > attackReach) return false;
-
-        PawnAttribute victim = target.GetComponentInParent<Hurtbox>()?.GetAttribute();
-        DamageResult result = AttackCaster.Caster(attribute, victim, damage, type, target.bounds.center);
-        return result.Victim != null && result.FinalDamage > 0f;
-    }
-
-    protected static bool HasHit(List<DamageResult> results)
-        => results.Exists(r => r.Victim != null && r.FinalDamage > 0f);
     #endregion
 
     #region Effects
@@ -331,76 +296,61 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
 
     #region Direction
     // Direction is the aim (any angle), used by slides and hit shapes.
-    // Facing is only Right or Left, for the sprite. A pawn holding a target always faces it.
+    // LookDirection is where the body points: the target if there is one.
     public Vector2 Direction { get; private set; } = Vector2.right;
-    public Facing Facing { get; private set; } = Facing.Right;
     public event Action<Vector2> DirectionChanged;
-    public event Action<Facing> FacingChanged;
 
     // Direction1: the pawn's own current aim direction (alias of Direction).
     public Vector2 Direction1 => Direction;
 
     // Direction2: direction from this pawn toward its current target. Zero if there is none.
-    public Vector2 Direction2 => HasTarget ? (CurrentTarget.bounds.center - (Vector3)Position).normalized : Vector2.zero;
+    public Vector2 Direction2 => HasTarget ? ((Vector2)CurrentTarget.bounds.center - Position).normalized : Vector2.zero;
+
+    // Where the pawn looks: at the target if it has one (even while moving), else along Direction.
+    public Vector2 LookDirection
+    {
+        get
+        {
+            // The aiming cursor comes first, then the target, then movement.
+            if (aimPoint.HasValue && (aimPoint.Value - Position).sqrMagnitude > 0.01f)
+                return (aimPoint.Value - Position).normalized;
+
+            Vector2 toTarget = Direction2;
+            return toTarget != Vector2.zero ? toTarget : Direction;
+        }
+    }
+
+    private Vector2? aimPoint;
+
+    public void SetAimPoint(Vector2 worldPoint)
+    {
+        aimPoint = worldPoint;
+        UpdateLook();
+    }
+
+    public void ClearAimPoint() => aimPoint = null;
+
+    // LookDirection snapped to 8 ways, e.g. to pick animations.
+    public Direction8 Look { get; private set; } = Direction8.Right;
+    public event Action<Direction8> LookChanged;
+
+    private void UpdateLook()
+    {
+        Direction8 next = GFunctions.ToDirection8(LookDirection);
+        if (next == Look) return;
+        Look = next;
+        LookChanged?.Invoke(next);
+    }
 
     public float DirectionAngle => Mathf.Atan2(Direction.y, Direction.x) * Mathf.Rad2Deg;
-    public bool IsFacingRight => Facing == Facing.Right;
-    public bool IsAimLocked => Time.time < aimLockedUntil;
-    private float aimLockedUntil;
 
-    // Turns the aim and the side. Actions use this, because they look at what they hit.
+    // Turns the aim. The body follows in LateUpdate.
     public void FaceDirection(Vector2 direction)
     {
-        if (direction == Vector2.zero) return;
-        direction = direction.normalized;
-
-        SetAim(direction);
-        FaceSide(direction.x);
+        if (direction != Vector2.zero) SetAim(direction.normalized);
     }
 
     public void FacePoint(Vector2 point) => FaceDirection(point - Position);
-
-    public void SetFacing(Facing facing)
-    {
-        if (Facing == facing) return;
-        Facing = facing;
-        ApplyFacingScale();
-        FacingChanged?.Invoke(facing);
-    }
-
-    // Scale X is multiplied by -1 or 1, so the whole pawn mirrors, children and rotations included.
-    private void ApplyFacingScale()
-    {
-        Vector3 s = transform.localScale;
-        float x = Mathf.Abs(s.x);
-        s.x = (Facing == Facing.Left) == artFacesRight ? -x : x;
-        transform.localScale = s;
-    }
-
-    // Picks the side from a horizontal offset. Straight up or down keeps the current side.
-    public void FaceSide(float x)
-    {
-        if (Mathf.Abs(x) < 0.01f) return;
-        SetFacing(x > 0f ? Facing.Right : Facing.Left);
-    }
-
-    // Looks at the current target. False if there is none.
-    public bool FaceTarget()
-    {
-        if (!HasTarget) return false;
-        FaceSide(CurrentTarget.bounds.center.x - Position.x);
-        return true;
-    }
-
-    // Movement turns the aim, but a pawn holding a target keeps looking at it.
-    private void TurnTo(Vector2 direction)
-    {
-        if (direction == Vector2.zero) return;
-        direction = direction.normalized;
-
-        SetAim(direction);
-        if (!HasTarget) FaceSide(direction.x);
-    }
 
     private void SetAim(Vector2 direction)
     {
@@ -409,61 +359,37 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
         DirectionChanged?.Invoke(Direction);
     }
 
-    // A point in front of the pawn, handy as the 'to' of AttackCaster.
-    public Vector2 PointAhead(float distance) => Position + Direction * distance;
+    // A point in front of the pawn, e.g. the muzzle.
+    public Vector2 PointAhead(float distance) => Position + LookDirection * distance;
     #endregion
 
-    #region Approach
-    // Raised when the pawn is disabled, which cancels running actions.
-    protected int ActionId { get; private set; }
+    #region Rotation
+    private float pivotAngle;
 
-    public float DistanceTo(Collider2D target)
-        => Vector2.Distance(Position, target.ClosestPoint(Position));
-
-    // maxTravel limits the distance, e.g. for a short range attack.
-    // seconds: how long the slide takes, approachTime when empty (use a longer one for a leap).
-    protected Task<bool> ApproachTarget(Collider2D target, float maxTravel = Mathf.Infinity, float? seconds = null)
+    private float PivotGoal()
     {
-        if (target == null) return SlideForward(Mathf.Min(whiffStep, maxTravel), seconds);
-
-        FacePoint(target.bounds.center);
-        float gap = Mathf.Max(0f, DistanceTo(target) - stopDistance);
-        return SlideForward(Mathf.Min(gap * approachRatio, maxTravel), seconds);
+        Vector2 look = LookDirection;
+        return GFunctions.AngleOf(snapTo8 ? GFunctions.Snap8(look) : look);
     }
 
-    // Slides along Direction and waits for it. False if cancelled or the pawn died.
-    protected async Task<bool> SlideForward(float distance, float? seconds = null)
+    private void UpdateRotation(float dt)
     {
-        int id = ActionId;
-        float time = Mathf.Max(0.02f, seconds ?? approachTime);
-        GFunctions.MoveThis(transform, Direction, distance / time, MoveType.Slide, distance);
+        if (IsDead) return;
 
-        float elapsed = 0f;
-        do
-        {
-            await Task.Yield();
-            if (this == null || !Application.isPlaying || id != ActionId) return false;
-            elapsed += Time.deltaTime; // stays still during hit-stop
-        }
-        while (elapsed < time);
-
-        return attribute.IsAlive;
+        float goal = PivotGoal();
+        pivotAngle = turnSpeed > 0f ? Mathf.MoveTowardsAngle(pivotAngle, goal, turnSpeed * dt) : goal;
+        GFunctions.RotateTo(pivot != null ? pivot : transform, pivotAngle, artAngle);
     }
     #endregion
 
     #region Targeting
-    // Scanning is manual only: call Scan() (or ForceScan()) to refresh the candidate list.
-    // Nothing scans automatically from Tick anymore.
+    // Manual only: AI or weapons call Scan() when they need a target.
     private Collider2D[] hitBuffer;
-    private Collider2D[] targetColliders;
-    private PawnAttribute[] targetAttributes;
-    private int targetCount;
     private PawnAttribute currentAttribute;
 
     public Vector2 Position => transform.position;
     public Collider2D CurrentTarget { get; private set; }
     public bool HasTarget => CurrentTarget != null;
-    public TargetPriority Priority => priority;
     public LayerMask EnemyLayer => enemyLayer;
     public float ScanRadius => scanRadius;
 
@@ -471,47 +397,44 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
     {
         if (enemyLayer.value == layer.value) return;
         enemyLayer = layer;
-        ClearTargets();
+        DropTarget();
     }
 
-    public void SetPriority(TargetPriority value)
+    // Targets the nearest enemy in range. False if there is none.
+    public bool Scan()
     {
-        priority = value;
-        DropTarget(); // the next pick uses the new priority
-    }
+        if (IsDead) return false;
+        if (hitBuffer == null || hitBuffer.Length != bufferSize) hitBuffer = new Collider2D[bufferSize];
 
-    public void SetScanRadius(float radius)
-    {
-        scanRadius = Mathf.Max(0f, radius);
-        ClearTargets();
-    }
+        var filter = new ContactFilter2D { useTriggers = true };
+        filter.SetLayerMask(enemyLayer);
+        int hits = Physics2D.OverlapCircle(Position, scanRadius, filter, hitBuffer);
 
-    // Turns toward the cached target. Picks one from the last scan if there is none.
-    public bool AimAtTarget()
-    {
-        if (!TryGetTarget(out Collider2D target)) return false;
+        Collider2D nearest = null;
+        PawnAttribute nearestAttribute = null;
+        float best = float.PositiveInfinity;
 
-        FacePoint(target.bounds.center);
-        aimLockedUntil = Time.time + aimLockTime;
-        return true;
-    }
+        for (int i = 0; i < hits; i++)
+        {
+            PawnAttribute other = hitBuffer[i].GetComponentInParent<Hurtbox>()?.GetAttribute();
+            if (other == null || other == attribute || !IsValidTarget(hitBuffer[i], other)) continue;
 
-    // Keeps the cached target until it dies, is disabled or leaves the scan radius.
-    // Picks a new one from the results of the last Scan() call; does not scan itself.
-    public bool TryGetTarget(out Collider2D target)
-    {
-        ValidateTarget();
-        if (!HasTarget && FindBestCandidate(out Collider2D found, out PawnAttribute other))
-            Cache(found, other);
+            float distance = SqrDistanceTo(hitBuffer[i]);
+            if (distance >= best) continue;
 
-        target = CurrentTarget;
-        return target != null;
+            best = distance;
+            nearest = hitBuffer[i];
+            nearestAttribute = other;
+        }
+
+        Cache(nearest, nearestAttribute);
+        return HasTarget;
     }
 
     // Lock on to a specific enemy. False if it can't be targeted.
     public bool SetTarget(Collider2D target)
     {
-        if (target == null) return false;
+        if (target == null || IsDead) return false;
 
         PawnAttribute other = target.GetComponentInParent<Hurtbox>()?.GetAttribute();
         if (other == null || other == attribute || !IsValidTarget(target, other)) return false;
@@ -520,20 +443,12 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
         return true;
     }
 
-    public void DropTarget()
-    {
-        CurrentTarget = null;
-        currentAttribute = null;
-        RefreshState();
-    }
+    public void DropTarget() => Cache(null, null);
 
-    // Drops the current target, scans fresh, and picks again by priority.
-    public bool Retarget()
-    {
-        DropTarget();
-        ForceScan();
-        return TryGetTarget(out _);
-    }
+    public float DistanceToTarget()
+        => HasTarget ? Mathf.Sqrt(SqrDistanceTo(CurrentTarget)) : Mathf.Infinity;
+
+    public bool IsTargetInRange(float range) => DistanceToTarget() <= range;
 
     private void Cache(Collider2D target, PawnAttribute other)
     {
@@ -542,85 +457,12 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
         RefreshState();
     }
 
+    // Drops a target that died, was pooled or walked away.
     private void ValidateTarget()
     {
-        if (currentAttribute == null) return;
-        if (!IsValidTarget(CurrentTarget, currentAttribute)) DropTarget();
+        if (currentAttribute != null && !IsValidTarget(CurrentTarget, currentAttribute)) DropTarget();
     }
 
-    // Best enemy among the candidates from the last Scan(). Does not scan itself.
-    private bool FindBestCandidate(out Collider2D target, out PawnAttribute attributeFound)
-    {
-        target = null;
-        attributeFound = null;
-        float best = 0f;
-
-        for (int i = 0; i < targetCount; i++)
-        {
-            if (!IsValidTarget(targetColliders[i], targetAttributes[i])) continue;
-
-            float distance = SqrDistanceTo(targetColliders[i]);
-            bool better = priority == TargetPriority.Nearest ? distance < best : distance > best;
-            if (target != null && !better) continue;
-
-            target = targetColliders[i];
-            attributeFound = targetAttributes[i];
-            best = distance;
-        }
-
-        return target != null;
-    }
-
-    // Clears cached candidates and targets, then scans again immediately.
-    public void ForceScan()
-    {
-        ClearTargets();
-        Scan();
-    }
-
-    public void ClearTargets()
-    {
-        targetCount = 0;
-        DropTarget();
-    }
-
-    public float DistanceToTarget()
-        => HasTarget ? Mathf.Sqrt(SqrDistanceTo(CurrentTarget)) : Mathf.Infinity;
-
-    public bool IsTargetInRange(float range) => DistanceToTarget() <= range;
-
-    // Refreshes the list of enemies in range. Call this explicitly (e.g. on a cooldown
-    // you control, or on demand) - nothing in this class calls it automatically.
-    public void Scan()
-    {
-        EnsureBuffers();
-
-        var filter = new ContactFilter2D { useTriggers = true };
-        filter.SetLayerMask(enemyLayer);
-        int hits = Physics2D.OverlapCircle(Position, scanRadius, filter, hitBuffer);
-
-        targetCount = 0;
-        for (int i = 0; i < hits; i++)
-        {
-            var hurtbox = hitBuffer[i].GetComponentInParent<Hurtbox>();
-            PawnAttribute other = hurtbox?.GetAttribute();
-            if (other == null || other == GetAttribute() || !other.IsAlive) continue;
-
-            targetColliders[targetCount] = hitBuffer[i];
-            targetAttributes[targetCount] = other;
-            targetCount++;
-        }
-    }
-
-    private void EnsureBuffers()
-    {
-        if (hitBuffer != null && hitBuffer.Length == bufferSize) return;
-        hitBuffer = new Collider2D[bufferSize];
-        targetColliders = new Collider2D[bufferSize];
-        targetAttributes = new PawnAttribute[bufferSize];
-    }
-
-    // A cached target may have died, been pooled or walked away since the scan.
     private bool IsValidTarget(Collider2D target, PawnAttribute other)
         => target != null
         && target.enabled
@@ -628,7 +470,6 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
         && other.IsAlive
         && SqrDistanceTo(target) <= scanRadius * scanRadius;
 
-    // Measured to the closest edge, the same way the scan circle detects it.
     private float SqrDistanceTo(Collider2D target)
         => (target.ClosestPoint(Position) - Position).sqrMagnitude;
     #endregion
@@ -644,10 +485,15 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
         state = PawnState.Idle;
         stateStartTime = Time.time;
         lastMoveTime = float.NegativeInfinity;
-        aimLockedUntil = stateChangeEndsAt = 0f;
-        ClearTargets();
+        DropTarget();
+        aimPoint = null;
+        pivotAngle = PivotGoal();
         TickManager.AddTick(this);
+        if (CurrentWeapon != null) Init(CurrentWeapon); // respawned
     }
+
+    // After movement. Child classes must call base.LateTick(dt).
+    public virtual void LateTick(float dt) => UpdateRotation(dt);
 
     protected virtual void OnDisable()
     {
@@ -655,21 +501,23 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
         CancelAction();
         EndIFrames();
         ClearEffects(); // before Despawn, so effects can undo their bonuses
-        ClearTargets();
+        DropTarget();
+        attribute.OnDamageTaken -= CheckDeath;
         attribute.Despawn();
     }
     #endregion
 
     #region Tick
     // Child classes that override this must call base.Tick(dt).
-    // Note: targeting is no longer refreshed here - call Scan()/ForceScan() yourself when needed.
+    // Never scans, it only drops an invalid target.
     public virtual void Tick(float dt)
     {
         if (IsDashInvincible && Time.time >= iFrameEndsAt) EndIFrames();
         if (!IsDead) TickEffects(dt);
         ValidateTarget();
         UpdateState();
-        if (!IsDead) FaceTarget(); // in combat, look at the target
+        if (IsDead) return;
+        UpdateLook();
     }
     #endregion
 
@@ -694,15 +542,12 @@ public class Pawn : MonoBehaviour, ITick, Hurtbox
         Gizmos.DrawLine(origin, CurrentTarget.bounds.center);
     }
 
-    [ContextMenu("Test/Aim At Target")]
-    private void TestAim()
+    [ContextMenu("Test/Scan")]
+    private void TestScan()
     {
-        if (!Application.isPlaying) return;
-        ForceScan();
-        Debug.Log(AimAtTarget() ? $"Aimed at {CurrentTarget.name}" : "No target in range", this);
+        if (Application.isPlaying) Debug.Log(Scan() ? $"Target: {CurrentTarget.name}" : "No target in range", this);
     }
 
-    [ContextMenu("Test/Fill Energy")] private void TestEnergy() { if (Application.isPlaying) FillEnergy(); }
     [ContextMenu("Test/Clear Effects")] private void TestClear() { if (Application.isPlaying) ClearEffects(); }
     #endregion
 }

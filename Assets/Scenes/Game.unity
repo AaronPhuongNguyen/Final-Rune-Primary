@@ -1040,7 +1040,7 @@ Camera:
   far clip plane: 1000
   field of view: 34
   orthographic: 1
-  orthographic size: 2
+  orthographic size: 10
   m_Depth: -1
   m_CullingMask:
     serializedVersion: 2
@@ -1605,6 +1605,38 @@ Transform:
   - {fileID: 500778369}
   - {fileID: 344667558}
   - {fileID: 1415794035}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1247211351
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1247211352}
+  m_Layer: 0
+  m_Name: Misc
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1247211352
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1247211351}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 1668627763}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1352050467
@@ -2252,7 +2284,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!4 &1668627763
 Transform:
   m_ObjectHideFlags: 0
@@ -2261,7 +2293,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1668627762}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: 5, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -2273,7 +2305,7 @@ Transform:
   - {fileID: 843618512}
   - {fileID: 1068819368}
   - {fileID: 1523652951}
-  m_Father: {fileID: 0}
+  m_Father: {fileID: 1247211352}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1772793416
 GameObject:
@@ -2391,9 +2423,9 @@ MonoBehaviour:
   enemyLayer:
     serializedVersion: 2
     m_Bits: 128
-  spawnPoint: {fileID: 9008507792668847734, guid: 77cd565fd190a2246b71655600d480fa, type: 3}
-  spawnParent: {fileID: 0}
-  startingPrefab: {fileID: 6521903935077472069, guid: 77cd565fd190a2246b71655600d480fa, type: 3}
+  spawnPoint: {fileID: 1960810263}
+  spawnParent: {fileID: 1960810263}
+  startingPrefab: {fileID: 3639501671922679630, guid: 9900d5ddcc2970245bbc513cc876cc80, type: 3}
   followWithCamera: 1
   keys:
     Attack1MouseIndex: 0
@@ -2667,4 +2699,4 @@ SceneRoots:
   - {fileID: 1986597577}
   - {fileID: 1117137386}
   - {fileID: 1960810263}
-  - {fileID: 1668627763}
+  - {fileID: 1247211352}
