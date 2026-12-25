@@ -32,8 +32,6 @@ public class PlayerHandler : MonoBehaviour
 
     #region Weapon
     public bool SwitchWeapon(int id) => Equip(weaponLibrary != null ? weaponLibrary.CreateCopy(id) : null);
-    public bool SwitchWeapon(string weaponName)
-        => Equip(weaponLibrary != null ? weaponLibrary.CreateCopy(weaponName) : null);
 
     private bool Equip(Weapon copy)
     {
