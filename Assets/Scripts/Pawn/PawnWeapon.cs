@@ -28,6 +28,12 @@ public class PawnWeapon : MonoBehaviour, ITick, ILateTick
     [SerializeField, Min(0f)] private float recoverPerSecond = 20f;
     [Tooltip("Pause after the last shot before accuracy recovers.")]
     [SerializeField, Min(0f)] private float recoveryDelay = 0.08f;
+    [Tooltip("Widest spread at 0 Precision. Higher Precision shrinks it.")]
+    [SerializeField, Min(0f)] private float maxSpreadAngle = 10f;
+    [Tooltip("0 = fixed sway pattern, 1 = fully random.")]
+    [SerializeField, Range(0f, 1f)] private float randomness = 0.25f;
+    [Tooltip("How fast the sway moves side to side, per shot.")]
+    [SerializeField, Min(0f)] private float swayStep = 0.7f;
     #endregion
 
     #region Final Values
@@ -58,8 +64,7 @@ public class PawnWeapon : MonoBehaviour, ITick, ILateTick
         get
         {
             float t = maxBloom > 0f ? bloom / maxBloom : 1f;
-            float maxSpread = Mathf.Atan(1f - Precision) * Mathf.Rad2Deg + maxBloom;
-            return maxSpread * t * t;
+            return maxSpreadAngle * (1f - Precision) * t * t;
         }
     }
 
@@ -88,6 +93,8 @@ public class PawnWeapon : MonoBehaviour, ITick, ILateTick
     private Pawn owner;
     private AudioEmitter emitter;
     private float cooldown, reloadLeft, reloadDuration, bloom, carryBonus, idleTime;
+    private int burstShot;
+    private float swaySide = 1f;
     private AttributeAmplification carryTarget;
     private CameraManager cam => CameraManager.instance;
 
@@ -221,10 +228,9 @@ public class PawnWeapon : MonoBehaviour, ITick, ILateTick
         Ammo--;
         idleTime = 0f;
 
-        float spread = SpreadAngle;
         Vector2 direction = GFunctions.DirectionOf(
-            GFunctions.AngleOf(owner.LookDirection) + RNG.GetFloat(-spread, spread));
-        bloom = Mathf.Min(maxBloom, bloom + spreadPerShot / (Precision * Stability));
+            GFunctions.AngleOf(owner.LookDirection) + NextSpreadOffset());
+        bloom = Mathf.Min(maxBloom, bloom + spreadPerShot / Stability);
 
         Fire(direction);
 
@@ -233,6 +239,20 @@ public class PawnWeapon : MonoBehaviour, ITick, ILateTick
         AmmoChanged?.Invoke(Ammo, MaxMagazine);
         if (Ammo <= 0) Reload();
         return true;
+    }
+
+    // Smooth sway from side to side, plus a little noise. Never exceeds SpreadAngle.
+    private float NextSpreadOffset()
+    {
+        if (bloom <= 0f) // fully recovered: new burst
+        {
+            burstShot = 0;
+            swaySide = RNG.GetFloat(-1f, 1f) < 0f ? -1f : 1f;
+        }
+
+        float sway = Mathf.Sin(burstShot++ * swayStep) * swaySide;
+        float noise = (RNG.GetFloat(-1f, 1f) + RNG.GetFloat(-1f, 1f)) * 0.5f; // mostly near 0
+        return SpreadAngle * Mathf.Lerp(sway, noise, randomness);
     }
 
     private void Fire(Vector2 direction)
@@ -350,7 +370,7 @@ public class PawnWeapon : MonoBehaviour, ITick, ILateTick
     private void ShakeAfterShot(float v)
     {
         if (cam == null) return;
-        CameraManager.Shake(0.1f + v,0.1f + v,ShakeMode.Both);
+        CameraManager.Shake(0.3f * v);
     }
     #endregion
 }

@@ -27,7 +27,7 @@ MonoBehaviour:
     Manipulation: 1
     ReloadingTime: 7
     MaxMagazine: 31
-    RPM: 360
+    RPM: 320
     MuzzleVelocity: 140
   - ID: 1
     Name: Vertus-7
@@ -37,11 +37,11 @@ MonoBehaviour:
     ReloadingSound: {fileID: 8300000, guid: 3d6cf39820f0b3e46af00b33df590e25, type: 3}
     BulletPrefab: {fileID: 3934261367458081749, guid: ec459298a2729104885f512bc9bd5992, type: 3}
     Damage: 7
-    Precision: 0.8
-    Stability: 0.7
+    Precision: 0.6
+    Stability: 0.6
     EffectiveRange: 15
-    Manipulation: 2
-    ReloadingTime: 5
+    Manipulation: 1
+    ReloadingTime: 6
     MaxMagazine: 41
     RPM: 480
     MuzzleVelocity: 130
@@ -53,10 +53,10 @@ MonoBehaviour:
     ReloadingSound: {fileID: 8300000, guid: a2784cd9092ac2043961b3880b61ff0d, type: 3}
     BulletPrefab: {fileID: 3934261367458081749, guid: ec459298a2729104885f512bc9bd5992, type: 3}
     Damage: 9
-    Precision: 0.85
-    Stability: 0.75
+    Precision: 0.75
+    Stability: 0.7
     EffectiveRange: 20
-    Manipulation: 1.5
+    Manipulation: 1
     ReloadingTime: 6
     MaxMagazine: 46
     RPM: 400
@@ -65,17 +65,17 @@ MonoBehaviour:
     Name: Katov-99
     IsUnlocked: 0
     VisualSprite: {fileID: 21300000, guid: c2f887f6247053444b83c5b6220f7445, type: 3}
-    ShootingSound: {fileID: 8300000, guid: d31bfaf20652ad64eb5ccf8a651545fa, type: 3}
+    ShootingSound: {fileID: 8300000, guid: 1de23186bab701c44b9be48b96910da8, type: 3}
     ReloadingSound: {fileID: 8300000, guid: a78374b83128d684a96aa581cc04585b, type: 3}
     BulletPrefab: {fileID: 3934261367458081749, guid: ec459298a2729104885f512bc9bd5992, type: 3}
     Damage: 20
-    Precision: 0.75
-    Stability: 0.7
+    Precision: 0.6
+    Stability: 0.75
     EffectiveRange: 28
     Manipulation: 1
     ReloadingTime: 8
     MaxMagazine: 31
-    RPM: 300
+    RPM: 260
     MuzzleVelocity: 145
   - ID: 4
     Name: M199
@@ -88,8 +88,8 @@ MonoBehaviour:
     Precision: 1
     Stability: 1
     EffectiveRange: 50
-    Manipulation: 0.5
+    Manipulation: 1
     ReloadingTime: 12
     MaxMagazine: 6
-    RPM: 40
+    RPM: 20
     MuzzleVelocity: 300
