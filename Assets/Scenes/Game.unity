@@ -2525,7 +2525,7 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 128
   weaponLibrary: {fileID: 11400000, guid: e425cb510c7859544a165bfa9fd9ad60, type: 2}
-  startingWeaponID: 1
+  startingWeaponID: 0
   spawnPoint: {fileID: 1960810263}
   spawnParent: {fileID: 1960810263}
   startingPrefab: {fileID: 3639501671922679630, guid: 9900d5ddcc2970245bbc513cc876cc80, type: 3}

@@ -32,6 +32,12 @@ public class CameraManager : MonoBehaviour
     [SerializeField, Range(0f, 0.5f)] private float windUpAmount = 0.15f;
     [SerializeField, Range(0.1f, 0.9f)] private float windUpTime = 0.6f;
 
+    [Header("Player Zoom (x starting zoom)")]
+    [SerializeField, Range(0.3f, 1f)] private float zoomInLimit = 0.6f;
+    [SerializeField, Range(1f, 3f)] private float zoomOutLimit = 1.6f;
+    [SerializeField, Range(0.02f, 0.5f)] private float zoomStep = 0.1f; // per scroll notch
+    [SerializeField, Min(0.01f)] private float zoomSmoothTime = 0.12f;
+
     [Header("Testing")]
     [SerializeField] private Transform testFocusTarget; // also used to test the anchor
 
@@ -64,6 +70,8 @@ public class CameraManager : MonoBehaviour
     // Zoom: an optional first part (from -> mid), then mid -> to
     private float zoomFrom, zoomMid, zoomTo, zoomFirst, zoomSecond, zoomTime, defaultLens, punchRestLens;
     private bool isZooming, isPunching;
+    private float userZoomTarget, userZoomVelocity;
+    private bool isUserZooming;
 
     private float swayLeft, swayTime; // fake target movement for tests
     private Vector2 testOffset;
@@ -277,7 +285,7 @@ public class CameraManager : MonoBehaviour
         if (!Exists || instance.cam == null) return;
 
         // Stacked punches return to the level from before the first one.
-        if (!instance.isPunching) instance.punchRestLens = instance.Lens;
+        if (!instance.isPunching) instance.punchRestLens = instance.RestLens;
         instance.isPunching = true;
 
         float peak = instance.punchRestLens * (1f - amount);
@@ -287,7 +295,22 @@ public class CameraManager : MonoBehaviour
     // Keeps the current zoom level.
     public static void StopZoom()
     {
-        if (instance != null) instance.isZooming = instance.isPunching = false;
+        if (instance != null) instance.isZooming = instance.isPunching = instance.isUserZooming = false;
+    }
+
+    // Player zoom. Positive steps zoom in. Repeated calls blend without restarting.
+    public static void ZoomBy(float steps)
+    {
+        if (!Exists || instance.cam == null) return;
+
+        // Multiplying makes every notch feel the same, near or far.
+        float target = instance.RestLens * Mathf.Pow(1f - instance.zoomStep, steps);
+        instance.userZoomTarget = Mathf.Clamp(target,
+            instance.defaultLens * instance.zoomInLimit, instance.defaultLens * instance.zoomOutLimit);
+
+        if (!instance.isUserZooming) instance.userZoomVelocity = 0f;
+        instance.isZooming = instance.isPunching = false;
+        instance.isUserZooming = true;
     }
 
     // Returns to the zoom level the camera started with.
@@ -447,6 +470,18 @@ public class CameraManager : MonoBehaviour
 
     private void StepZoom(float dt)
     {
+        if (isUserZooming)
+        {
+            Lens = Mathf.SmoothDamp(Lens, userZoomTarget, ref userZoomVelocity,
+                zoomSmoothTime, Mathf.Infinity, dt);
+            if (Mathf.Abs(Lens - userZoomTarget) < 0.001f)
+            {
+                Lens = userZoomTarget;
+                isUserZooming = false;
+            }
+            return;
+        }
+
         if (!isZooming) return;
         zoomTime += dt;
 
@@ -482,8 +517,15 @@ public class CameraManager : MonoBehaviour
         }
     }
 
+    // The level the camera will settle on after the current zoom or punch.
+    private float RestLens => isUserZooming ? userZoomTarget
+        : isPunching ? punchRestLens
+        : isZooming ? zoomTo
+        : Lens;
+
     private void StartZoom(float mid, float to, float first, float second)
     {
+        isUserZooming = false;
         zoomFrom = Lens;
         zoomMid = mid;
         zoomTo = to;
@@ -554,7 +596,7 @@ public class CameraManager : MonoBehaviour
         swayLeft = 0f;
         testOffset = Vector2.zero;
         pauseLeft = lagLeft = spikeLeft = focusLeft = nextSpike = 0f;
-        isZooming = isPunching = false;
+        isZooming = isPunching = isUserZooming = false;
         Release();
         EndShake();
         EndFlash();

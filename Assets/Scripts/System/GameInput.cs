@@ -31,11 +31,18 @@ public static class GameInput
     public static void Interact() => InteractCast?.Invoke();
     #endregion
 
+    #region Camera
+    public static event Action<float> ZoomCast; // positive = zoom in
+
+    public static void Zoom(float steps) => ZoomCast?.Invoke(steps);
+    #endregion
+
     // Supports "Enter Play Mode" without domain reload.
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void Reset()
     {
         IsGotInput = AimAtScreen = AimToward = null;
         Attack1Cast = Attack2Cast = Skill1Cast = Skill2Cast = ReloadCast = InteractCast = null;
+        ZoomCast = null;
     }
 }

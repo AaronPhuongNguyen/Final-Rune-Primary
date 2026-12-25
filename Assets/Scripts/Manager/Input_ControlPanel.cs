@@ -33,6 +33,8 @@ public class GameControlPanel : MonoBehaviour
     public void PressSkill2() => Send(GameInput.Skill2);
     public void PressReload() => Send(GameInput.Reload);
     public void PressInteract() => Send(GameInput.Interact);
+    public void PressZoomIn() { if (!TickManager.IsPaused) GameInput.Zoom(1f); }
+    public void PressZoomOut() { if (!TickManager.IsPaused) GameInput.Zoom(-1f); }
 
     public void ReleaseAll()
     {
@@ -74,12 +76,19 @@ public class GameControlPanel : MonoBehaviour
 
         if (aimStick == Vector2.zero) GameInput.AimScreen(Input.mousePosition);
 
-        // Clicks on UI must not attack.
+        float zoom = 0f;
+
+        // Clicks and scrolls on UI must not reach the game.
         if (!IsPointerOverUI())
         {
             attack |= Input.GetMouseButton(keys.Attack1MouseIndex);
             if (Input.GetMouseButtonDown(keys.Attack2MouseIndex)) PressAttack2();
+            zoom = Mathf.Clamp(Input.mouseScrollDelta.y, -3f, 3f);
         }
+
+        if (Pressed(keys.ZoomInKey, keys.ZoomInNumpadKey)) zoom += 1f;
+        if (Pressed(keys.ZoomOutKey, keys.ZoomOutNumpadKey)) zoom -= 1f;
+        if (zoom != 0f) GameInput.Zoom(zoom);
 
         if (Pressed(keys.Skill1Key, keys.Skill1NumpadKey)) PressSkill1();
         if (Pressed(keys.Skill2Key, keys.Skill2NumpadKey)) PressSkill2();
@@ -111,4 +120,8 @@ public class KeyMapBinding
     public KeyCode Skill2NumpadKey = KeyCode.Keypad2;
     public KeyCode ReloadKey = KeyCode.R;
     public KeyCode InteractKey = KeyCode.F;
+    public KeyCode ZoomInKey = KeyCode.Equals;
+    public KeyCode ZoomInNumpadKey = KeyCode.KeypadPlus;
+    public KeyCode ZoomOutKey = KeyCode.Minus;
+    public KeyCode ZoomOutNumpadKey = KeyCode.KeypadMinus;
 }

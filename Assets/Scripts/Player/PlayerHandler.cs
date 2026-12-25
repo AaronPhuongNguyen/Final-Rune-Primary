@@ -28,7 +28,7 @@ public class PlayerHandler : MonoBehaviour
     #endregion
 
     public Pawn Controlling => controlling;
-    
+
     [field: NonSerialized]
     public Weapon CurrentWeapon { get; private set; }
 
@@ -76,8 +76,6 @@ public class PlayerHandler : MonoBehaviour
 
     private void TakeControl()
     {
-        Debug.LogWarning($"[PH] TakeControl: controlling={controlling}, weapon={(CurrentWeapon == null ? "none" : "exists")}", this);
-
         SetControllerType(ControllerType.Player);
         SetEnemyLayer(enemyLayer);
         if (controlling == null) return;
@@ -141,7 +139,6 @@ public class PlayerHandler : MonoBehaviour
 
     private void Start()
     {
-        Debug.LogWarning($"[PH] Start: controlling={controlling}, prefab={startingPrefab}", this);
         if (controlling == null && startingPrefab != null) SpawnAndPossess(startingPrefab);
     }
 
@@ -157,6 +154,7 @@ public class PlayerHandler : MonoBehaviour
         GameInput.Skill2Cast += HandleSkill2;
         GameInput.ReloadCast += HandleReload;
         GameInput.InteractCast += HandleInteract;
+        GameInput.ZoomCast += CameraManager.ZoomBy;
     }
 
     private void OnDisable()
@@ -170,6 +168,7 @@ public class PlayerHandler : MonoBehaviour
         GameInput.Skill2Cast -= HandleSkill2;
         GameInput.ReloadCast -= HandleReload;
         GameInput.InteractCast -= HandleInteract;
+        GameInput.ZoomCast -= CameraManager.ZoomBy;
         ReleasePawn();
     }
     #endregion
