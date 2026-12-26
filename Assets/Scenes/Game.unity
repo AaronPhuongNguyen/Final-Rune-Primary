@@ -933,6 +933,10 @@ MonoBehaviour:
   reduceFlashing: 0
   windUpAmount: 0.15
   windUpTime: 0.6
+  zoomInLimit: 0.5
+  zoomOutLimit: 2
+  zoomStep: 0.1
+  zoomSmoothTime: 0.12
   testFocusTarget: {fileID: 0}
 --- !u!1 &519420028
 GameObject:
@@ -1040,7 +1044,7 @@ Camera:
   far clip plane: 1000
   field of view: 34
   orthographic: 1
-  orthographic size: 10
+  orthographic size: 7
   m_Depth: -1
   m_CullingMask:
     serializedVersion: 2
@@ -2476,6 +2480,10 @@ MonoBehaviour:
     Skill2NumpadKey: 258
     ReloadKey: 114
     InteractKey: 102
+    ZoomInKey: 61
+    ZoomInNumpadKey: 270
+    ZoomOutKey: 45
+    ZoomOutNumpadKey: 269
 --- !u!1 &1960810262
 GameObject:
   m_ObjectHideFlags: 0
@@ -2525,7 +2533,7 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 128
   weaponLibrary: {fileID: 11400000, guid: e425cb510c7859544a165bfa9fd9ad60, type: 2}
-  startingWeaponID: 0
+  startingWeaponID: 4
   spawnPoint: {fileID: 1960810263}
   spawnParent: {fileID: 1960810263}
   startingPrefab: {fileID: 3639501671922679630, guid: 9900d5ddcc2970245bbc513cc876cc80, type: 3}

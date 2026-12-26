@@ -86,7 +86,7 @@ MonoBehaviour:
     BulletPrefab: {fileID: 3934261367458081749, guid: ec459298a2729104885f512bc9bd5992, type: 3}
     Damage: 80
     Precision: 1
-    Stability: 1
+    Stability: 0.1
     EffectiveRange: 50
     Manipulation: 1
     ReloadingTime: 12

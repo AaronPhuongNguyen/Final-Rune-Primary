@@ -37,7 +37,6 @@ public class Weapon
     [Header("Infomation")]
     public int ID; // set from the index in the library
     public string Name = "Gun";
-    public bool IsUnlocked = false;
 
     [Header("Runtime asset")]
     public Sprite VisualSprite;
