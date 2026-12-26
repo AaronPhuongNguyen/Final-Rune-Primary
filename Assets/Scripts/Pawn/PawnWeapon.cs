@@ -282,7 +282,7 @@ public class PawnWeapon : MonoBehaviour, ITick, ILateTick
 
         IsReloading = true;
         reloadLeft = reloadDuration = ReloadingTime;
-        if (Current.ReloadingSound != null) emitter.PlaySfxFitted(Current.ReloadingSound, reloadDuration);
+        if (Current.ReloadingSound != null) emitter.PlaySfxFitted(Current.ReloadingSound, RNG.GetFloat(0.1f,0.3f) + reloadDuration);
         ReloadStarted?.Invoke();
         return true;
     }
