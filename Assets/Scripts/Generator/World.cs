@@ -4,34 +4,7 @@ using System.Diagnostics;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 
-public interface IChunkItem
-{
-    Vector2 Position { get; }
-    bool IsDynamic { get; } // true = may move to another chunk
-    void SetVisible(bool visible);
-}
 
-[Serializable]
-public class Chunk_Settings
-{
-    [Min(4f)] public float Size = 16f;
-    [Tooltip("Extra chunks around the camera, so long shadows don't pop.")]
-    [Range(0, 3)] public int Margin = 1;
-    [Min(0.02f)] public float CullInterval = 0.15f;
-}
-
-[Serializable]
-public class Shadow_Settings
-{
-    [Min(0.01f)] public float StepInterval = 0.05f;
-    [Min(1)] public int MaxPerStep = 150;
-    [Range(0.2f, 8f)] public float BudgetMs = 1.5f;
-    public int SortingOrder = -60;
-    [Tooltip("Width at the far end compared with the base.")]
-    [Range(0.5f, 2f)] public float TipWidth = 1.25f;
-    [Tooltip("Darkness at the far end compared with the base.")]
-    [Range(0f, 1f)] public float TipFade = 0.3f;
-}
 
 // Splits the world into chunks, culls them, and spreads shadow work over time.
 [DefaultExecutionOrder(-50)]
@@ -211,4 +184,32 @@ public class WorldManager : MonoBehaviour, ILateTick
         }
     }
     #endregion
+}
+public interface IChunkItem
+{
+    Vector2 Position { get; }
+    bool IsDynamic { get; } // true = may move to another chunk
+    void SetVisible(bool visible);
+}
+
+[Serializable]
+public class Chunk_Settings
+{
+    [Min(4f)] public float Size = 16f;
+    [Tooltip("Extra chunks around the camera, so long shadows don't pop.")]
+    [Range(0, 3)] public int Margin = 1;
+    [Min(0.02f)] public float CullInterval = 0.15f;
+}
+
+[Serializable]
+public class Shadow_Settings
+{
+    [Min(0.01f)] public float StepInterval = 0.05f;
+    [Min(1)] public int MaxPerStep = 150;
+    [Range(0.2f, 8f)] public float BudgetMs = 1.5f;
+    public int SortingOrder = -60;
+    [Tooltip("Width at the far end compared with the base.")]
+    [Range(0.5f, 2f)] public float TipWidth = 1.25f;
+    [Tooltip("Darkness at the far end compared with the base.")]
+    [Range(0f, 1f)] public float TipFade = 0.3f;
 }
