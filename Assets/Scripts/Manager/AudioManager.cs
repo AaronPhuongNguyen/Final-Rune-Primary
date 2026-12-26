@@ -76,7 +76,7 @@ public class AudioManager : MonoBehaviour
     private struct SfxRequest
     {
         public AudioClip Clip;
-        public float Volume, Pitch, Time;
+        public float Volume, Pitch, Delay, StartTime, Pan, Time;
         public Vector3? Position;
     }
 
@@ -341,26 +341,48 @@ public class AudioManager : MonoBehaviour
     #endregion
 
     #region SFX
-    public static void PlaySfx(AudioClip clip, float volume = 1f, float pitch = 1f)
+    // pitch and speed both drive AudioSource.pitch, so they multiply.
+    // delay: seconds before playing. startTime: seconds skipped at the start of the clip.
+    // pan: -1 left, 1 right (2D only).
+    public static void PlaySfx(AudioClip clip, float volume = 1f, float pitch = 1f, float speed = 1f,
+        float delay = 0f, float startTime = 0f, float pan = 0f)
     {
-        if (IsReady) instance.RequestSfx(clip, volume, pitch, null);
+        if (IsReady) instance.RequestSfx(new SfxRequest
+        {
+            Clip = clip,
+            Volume = volume,
+            Pitch = pitch * speed,
+            Delay = delay,
+            StartTime = startTime,
+            Pan = pan
+        });
     }
 
-    public static void PlaySfxAt(AudioClip clip, Vector3 position, float volume = 1f, float pitch = 1f)
+    public static void PlaySfxAt(AudioClip clip, Vector3 position, float volume = 1f, float pitch = 1f,
+        float speed = 1f, float delay = 0f, float startTime = 0f)
     {
-        if (IsReady) instance.RequestSfx(clip, volume, pitch, position);
+        if (IsReady) instance.RequestSfx(new SfxRequest
+        {
+            Clip = clip,
+            Volume = volume,
+            Pitch = pitch * speed,
+            Delay = delay,
+            StartTime = startTime,
+            Position = position
+        });
     }
 
-    private void RequestSfx(AudioClip clip, float volume, float pitch, Vector3? position)
+    private void RequestSfx(SfxRequest request)
     {
-        if (clip == null || AudioListener.pause) return;
+        if (request.Clip == null || AudioListener.pause) return;
+        request.Time = Time.unscaledTime;
+        request.Pitch = Mathf.Clamp(request.Pitch, 0.05f, 3f);
+        request.Delay = Mathf.Max(0f, request.Delay);
 
-        // The same sound twice in one frame only gets louder, not richer.
-        for (int i = 0; i < sfx.Length; i++)
-            if (sfx[i].clip == clip && sfx[i].isPlaying && sfxStarted[i] == Time.unscaledTime) return;
-
-        var request = new SfxRequest
-        { Clip = clip, Volume = volume, Pitch = pitch, Position = position, Time = Time.unscaledTime };
+        // Skip an identical immediate sound in the same frame. Delayed ones are kept.
+        if (request.Delay <= 0f)
+            for (int i = 0; i < sfx.Length; i++)
+                if (sfx[i].clip == request.Clip && sfx[i].isPlaying && sfxStarted[i] == request.Time) return;
 
         if (TryPlay(request)) return;
         if (sfxBuffer == 0) return;
@@ -400,8 +422,10 @@ public class AudioManager : MonoBehaviour
             if (request.Position.HasValue) source.transform.position = request.Position.Value;
             sfxBase[i] = Mathf.Clamp01(request.Volume);
             sfxStarted[i] = Time.unscaledTime;
-            source.volume = sfxBase[i] * Gain(AudioChannel.Sfx) * sfxDuck;
-            source.Play();
+            source.panStereo = Mathf.Clamp(request.Pan, -1f, 1f);
+            source.time = Mathf.Clamp(request.StartTime, 0f, Mathf.Max(0f, request.Clip.length - 0.01f));
+            if (request.Delay > 0f) source.PlayDelayed(request.Delay);
+            else source.Play();
             return true;
         }
         return false;

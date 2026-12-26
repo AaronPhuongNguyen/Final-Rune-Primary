@@ -13,6 +13,10 @@ public class AudioEmitter : MonoBehaviour
     [SerializeField] private Vector2 pitchRange = new Vector2(1f, 1f);
     [SerializeField] private bool spatial;
     [SerializeField] private bool playSfxOnEnable;
+    [SerializeField, Range(0.05f, 3f)] private float sfxSpeed = 1f;
+    [SerializeField, Min(0f)] private float sfxDelay;
+    [SerializeField, Min(0f)] private float sfxStartTime;
+    [SerializeField, Range(-1f, 1f)] private float sfxPan;
 
     [Header("Voice")]
     [SerializeField] private AudioClip voiceClip;
@@ -57,16 +61,34 @@ public class AudioEmitter : MonoBehaviour
     public void PlaySfx()
     {
         if (sfxClips == null || sfxClips.Length == 0) return;
-        PlaySfx(sfxClips[Random.Range(0, sfxClips.Length)]);
+        PlaySfx(sfxClips[RNG.GetInt(0, sfxClips.Length)]);
     }
 
-    public void PlaySfx(AudioClip clip)
+    public void PlaySfx(AudioClip clip) => PlaySfx(clip, 1f);
+
+    // volume, speed and pitch multiply the Inspector values. delay and startTime add to them.
+    public void PlaySfx(AudioClip clip, float volume, float speed = 1f, float pitch = 1f,
+        float delay = 0f, float startTime = 0f)
+    {
+        float randomPitch = RNG.GetFloat(pitchRange.x, pitchRange.y);
+        Send(clip, sfxVolume * volume, randomPitch * pitch, sfxSpeed * speed,
+            sfxDelay + delay, sfxStartTime + startTime);
+    }
+
+    // Plays the whole clip in about 'duration' seconds. No random pitch, so the timing holds.
+    public void PlaySfxFitted(AudioClip clip, float duration)
+    {
+        if (clip == null) return;
+        float speed = Mathf.Clamp(clip.length / Mathf.Max(0.01f, duration), 0.5f, 3f);
+        Send(clip, sfxVolume, 1f, speed, 0f, 0f);
+    }
+
+    private void Send(AudioClip clip, float volume, float pitch, float speed, float delay, float startTime)
     {
         if (!CanSend(clip)) return;
 
-        float pitch = Random.Range(pitchRange.x, pitchRange.y);
-        if (spatial) AudioManager.PlaySfxAt(clip, transform.position, sfxVolume, pitch);
-        else AudioManager.PlaySfx(clip, sfxVolume, pitch);
+        if (spatial) AudioManager.PlaySfxAt(clip, transform.position, volume, pitch, speed, delay, startTime);
+        else AudioManager.PlaySfx(clip, volume, pitch, speed, delay, startTime, sfxPan);
 
         SfxPlayed?.Invoke(clip);
         onSfxPlayed.Invoke();

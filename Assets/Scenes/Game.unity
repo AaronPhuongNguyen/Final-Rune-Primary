@@ -2005,7 +2005,14 @@ MonoBehaviour:
   sfxGroup: {fileID: 0}
   voiceGroup: {fileID: 0}
   defaultMusic:
-  - {fileID: 8300000, guid: cd8bd482d2b038943ab6236576347ef6, type: 3}
+  - {fileID: 8300000, guid: d15635211a75b2642bbef571485c5d4c, type: 3}
+  - {fileID: 8300000, guid: c91467a6575149b4ca668f900dd3144b, type: 3}
+  - {fileID: 8300000, guid: 42cd84000b3ce29438ecc7a130600b00, type: 3}
+  - {fileID: 8300000, guid: 8a4159a42905503459b1a244b0158f55, type: 3}
+  - {fileID: 8300000, guid: 65d717a9a366bb44fa494e3d896e3197, type: 3}
+  - {fileID: 8300000, guid: ff7341e90055a3d44a6ee41295f3fb3b, type: 3}
+  - {fileID: 8300000, guid: a7fbb3a5518255c40abfaa922d274db9, type: 3}
+  - {fileID: 8300000, guid: bd454fa9aacdc9c4aa1d26c706421a17, type: 3}
   crossfadeTime: 1.5
   sfxVoices: 16
   voicesPerClip: 4
