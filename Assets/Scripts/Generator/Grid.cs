@@ -22,6 +22,7 @@ public class GridGenerator : MonoBehaviour
     #endregion
 
     public event Action Generated;
+    public bool GenerateOnStart { get => generateOnStart; set => generateOnStart = value; }
     public bool IsGenerating { get; private set; }
     public bool IsReady => cells != null;
     public int Width { get; private set; }
@@ -57,7 +58,7 @@ public class GridGenerator : MonoBehaviour
     private async void GenerateFromMenu() => await GenerateAsync();
 
     // Call from the main thread. A new call cancels the running one.
-    public async Task GenerateAsync()
+    public async Task<bool> GenerateAsync(bool callTerrain = true)
     {
         cancel?.Cancel();
         var source = cancel = new CancellationTokenSource();
@@ -80,7 +81,7 @@ public class GridGenerator : MonoBehaviour
             TerrainType[] result = await Task.Run(builder.Build, source.Token);
 
             // Back on the main thread. Drop the result if it is outdated.
-            if (this == null || source.IsCancellationRequested) return;
+            if (this == null || source.IsCancellationRequested) return false;
 
             Width = width;
             Height = height;
@@ -92,8 +93,9 @@ public class GridGenerator : MonoBehaviour
             double seconds = (Stopwatch.GetTimestamp() - started) / (double)Stopwatch.Frequency;
             Debug.Log($"Grid {width}x{height}, seed {map.Seed}, {seconds * 1000.0:F0} ms", this);
 
-            tg.Generate();
+            if (callTerrain) tg.Generate();
             Generated?.Invoke();
+            return true;
         }
         catch (OperationCanceledException) { }
         catch (Exception e) { Debug.LogException(e, this); }
@@ -106,6 +108,7 @@ public class GridGenerator : MonoBehaviour
             }
             source.Dispose();
         }
+        return false;
     }
 
     private void EnsureTerrainGenerator()

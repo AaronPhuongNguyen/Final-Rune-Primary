@@ -49,13 +49,16 @@ public class TerrainGenerator : MonoBehaviour
 
     #region Init
     [ContextMenu("Generate")]
-    public async void Generate()
+    public async void Generate() => await GenerateAsync();
+
+    // True when every tile is placed.
+    public async Task<bool> GenerateAsync()
     {
         GridGenerator grid = GetComponentInParent<GridGenerator>();
         if (grid == null || !grid.IsReady)
         {
             Debug.LogWarning("TerrainGenerator needs a generated GridGenerator on a parent.", this);
-            return;
+            return false;
         }
 
         cancel?.Cancel();
@@ -80,7 +83,7 @@ public class TerrainGenerator : MonoBehaviour
             long started = Stopwatch.GetTimestamp();
             Chunk[] chunks = await Task.Run(
                 () => Plan(cells, width, height, seed, chunkSize, variants, blending, token), token);
-            if (this == null || token.IsCancellationRequested) return;
+            if (this == null || token.IsCancellationRequested) return false;
 
             long budget = (long)(loading.FrameBudgetMs * Stopwatch.Frequency / 1000f);
             long frameStart = Stopwatch.GetTimestamp();
@@ -93,7 +96,7 @@ public class TerrainGenerator : MonoBehaviour
                 if (Stopwatch.GetTimestamp() - frameStart < budget) continue;
                 factory.Apply();
                 await Task.Yield(); // continue next frame
-                if (this == null || token.IsCancellationRequested) return;
+                if (this == null || token.IsCancellationRequested) return false;
                 frameStart = Stopwatch.GetTimestamp();
             }
             factory.Apply();
@@ -101,6 +104,7 @@ public class TerrainGenerator : MonoBehaviour
             double ms = (Stopwatch.GetTimestamp() - started) * 1000.0 / Stopwatch.Frequency;
             Debug.Log($"Terrain tiles placed in {ms:F0} ms", this);
             Generated?.Invoke();
+            return true;
         }
         catch (OperationCanceledException) { }
         catch (Exception e) { Debug.LogException(e, this); }
@@ -113,6 +117,7 @@ public class TerrainGenerator : MonoBehaviour
             }
             source.Dispose();
         }
+        return false;
     }
 
     private void OnDestroy()
