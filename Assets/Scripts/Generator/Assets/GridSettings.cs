@@ -28,8 +28,8 @@ public class Map_Settings
     [Range(MinSize, MaxSize)] public int Height = 300;
     [Min(0.01f)] public float CellSize = 1f;
     [Tooltip("On = a new seed every generation.")]
-    public bool RandomSeed = true;
-    public uint Seed = 1;
+    public bool RandomSeed = false;
+    public uint Seed = 20080601;
 }
 
 [Serializable]

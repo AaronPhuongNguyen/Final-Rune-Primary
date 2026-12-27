@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using UnityEditor.Rendering;
 using UnityEngine;
 using UnityEngine.Tilemaps;
 using Random = Unity.Mathematics.Random;
@@ -10,35 +9,41 @@ public sealed class TileFactory
     // Neighbour bits, clockwise from up.
     public const int N = 1, NE = 2, E = 4, SE = 8, S = 16, SW = 32, W = 64, NW = 128;
 
-    private const int AtlasSize = 4096;
+    private const int AtlasSize = 2048; // more pages are added when one fills up
+    private const int Variants = 4;
+    private const float Grain = 0.08f;
 
     private readonly int size;
     private readonly float ppu;
     private readonly uint seed;
-    private readonly Tile_Settings tiles;
-    private readonly Blend_Settings blend;
+    private readonly TileDatabase database;
     private readonly GridGenerator grid;
-    private readonly Texture2D atlas;
+    private readonly float edgeWidth, scatterWidth, scatterDensity;
     private readonly List<Object> created = new List<Object>();
     private readonly Dictionary<int, Tile> edges = new Dictionary<int, Tile>();
     private readonly Dictionary<TerrainType, TileBase[]> bases = new Dictionary<TerrainType, TileBase[]>();
+    private readonly Dictionary<int, Color32[]> sources = new Dictionary<int, Color32[]>();
+    private readonly List<Texture2D> changed = new List<Texture2D>();
+    private readonly Color32[] padded;
+    private Texture2D atlas;
     private int slot;
 
-    public TileFactory(GridGenerator grid, Tile_Settings tiles, Blend_Settings blend)
+    public TileFactory(GridGenerator grid, int pixelsPerTile, EdgeStyle style, TileDatabase database)
     {
         this.grid = grid;
-        this.tiles = tiles;
-        this.blend = blend;
+        this.database = database;
         seed = grid.Seed == 0 ? 1u : grid.Seed;
-        size = tiles.PixelsPerTile;
+        size = pixelsPerTile;
         ppu = size / grid.CellSize;
-        atlas = new Texture2D(AtlasSize, AtlasSize, TextureFormat.RGBA32, false)
+        padded = new Color32[(size + 2) * (size + 2)];
+
+        // Solid edge width, grain distance and grain density, in tiles.
+        (edgeWidth, scatterWidth, scatterDensity) = style switch
         {
-            filterMode = FilterMode.Bilinear,
-            wrapMode = TextureWrapMode.Clamp,
-            hideFlags = HideFlags.DontSave
+            EdgeStyle.Crisp => (0.08f, 0.25f, 0.25f),
+            EdgeStyle.Grainy => (0.12f, 0.9f, 0.7f),
+            _ => (0.18f, 0.6f, 0.45f)
         };
-        created.Add(atlas);
     }
 
     public TileBase Base(TerrainType type, int variant)
@@ -48,8 +53,8 @@ public sealed class TileFactory
             set = Custom(type);
             if (set == null)
             {
-                set = new TileBase[tiles.Variants];
-                for (int v = 0; v < set.Length; v++) set[v] = CreateTile(Paint(type, v));
+                set = new TileBase[Variants];
+                for (int v = 0; v < set.Length; v++) set[v] = CreateTile(Source(type, v));
             }
             bases[type] = set;
         }
@@ -68,17 +73,17 @@ public sealed class TileFactory
         bool strong = (key & 1 << 10) != 0;
         int variant = key >> 8 & 3, mask = key & 255;
 
-        Color32[] pixels = Source(type, variant);
+        Color32[] pixels = (Color32[])Source(type, variant).Clone();
         var random = new Random(Unity.Mathematics.math.hash(new Unity.Mathematics.uint2(seed, (uint)key)) | 1u);
 
         for (int y = 0; y < size; y++)
             for (int x = 0; x < size; x++)
             {
                 float d = DistanceToNeighbour((x + 0.5f) / size, (y + 0.5f) / size, mask);
-                bool solid = strong && d < blend.EdgeWidth * random.NextFloat(0.4f, 1.6f);
+                bool solid = strong && d < edgeWidth * random.NextFloat(0.4f, 1.6f);
                 // Grains thin out the farther they fly. The weaker side throws fewer.
-                float chance = blend.ScatterDensity * (strong ? 1f : 0.5f)
-                    * Mathf.Clamp01(1f - d / blend.ScatterWidth);
+                float chance = scatterDensity * (strong ? 1f : 0.5f)
+                    * Mathf.Clamp01(1f - d / scatterWidth);
                 if (!solid && random.NextFloat() >= chance) pixels[y * size + x].a = 0;
             }
 
@@ -87,7 +92,12 @@ public sealed class TileFactory
         return tile;
     }
 
-    public void Apply() => atlas.Apply(false);
+    // Uploads only the pages that got new tiles.
+    public void Apply()
+    {
+        foreach (Texture2D page in changed) page.Apply(false);
+        changed.Clear();
+    }
 
     public void Dispose()
     {
@@ -98,6 +108,7 @@ public sealed class TileFactory
             else Object.DestroyImmediate(item);
         }
         created.Clear();
+        changed.Clear();
     }
 
     private static float DistanceToNeighbour(float x, float y, int mask)
@@ -114,17 +125,17 @@ public sealed class TileFactory
         return d;
     }
 
-    private TileBase[] Custom(TerrainType type)
+    private TileBase[] Custom(TerrainType type) => database != null ? database.Get(type) : null;
+
+    // Pixels of one variant, built once. Uses your sprite when its texture has Read/Write enabled.
+    private Color32[] Source(TerrainType type, int variant)
     {
-        foreach (var set in tiles.Custom)
-            if (set.Type == type && set.Variants != null && set.Variants.Length > 0
-                && System.Array.TrueForAll(set.Variants, t => t != null))
-                return set.Variants;
-        return null;
+        int id = (int)type << 16 | variant;
+        if (!sources.TryGetValue(id, out Color32[] pixels)) sources[id] = pixels = Read(type, variant);
+        return pixels;
     }
 
-    // Uses your sprite's pixels for edges when its texture has Read/Write enabled.
-    private Color32[] Source(TerrainType type, int variant)
+    private Color32[] Read(TerrainType type, int variant)
     {
         TileBase[] set = Custom(type);
         Sprite sprite = set != null ? (set[variant % set.Length] as Tile)?.sprite : null;
@@ -148,27 +159,39 @@ public sealed class TileFactory
         var pixels = new Color32[size * size];
         for (int i = 0; i < pixels.Length; i++)
         {
-            Color shade = color * (1f + random.NextFloat(-tiles.Grain, tiles.Grain));
+            Color shade = color * (1f + random.NextFloat(-Grain, Grain));
             shade.a = 1f;
             pixels[i] = shade;
         }
         return pixels;
     }
 
+    private void AddPage()
+    {
+        atlas = new Texture2D(AtlasSize, AtlasSize, TextureFormat.RGBA32, false)
+        {
+            filterMode = FilterMode.Bilinear,
+            wrapMode = TextureWrapMode.Clamp,
+            hideFlags = HideFlags.DontSave
+        };
+        created.Add(atlas);
+        slot = 0;
+    }
+
     private Tile CreateTile(Color32[] pixels)
     {
         int stride = size + 2, perRow = AtlasSize / stride;
-        if (slot >= perRow * perRow) throw new System.InvalidOperationException("Tile atlas is full.");
+        if (atlas == null || slot == perRow * perRow) AddPage();
         int left = slot % perRow * stride, bottom = slot / perRow * stride;
         slot++;
 
         // A 1px copied border stops seams between tiles.
-        var padded = new Color32[stride * stride];
         for (int y = 0; y < stride; y++)
             for (int x = 0; x < stride; x++)
                 padded[y * stride + x] =
                     pixels[Mathf.Clamp(y - 1, 0, size - 1) * size + Mathf.Clamp(x - 1, 0, size - 1)];
         atlas.SetPixels32(left, bottom, stride, stride, padded);
+        if (!changed.Contains(atlas)) changed.Add(atlas);
 
         Sprite sprite = Sprite.Create(atlas, new Rect(left + 1, bottom + 1, size, size),
             new Vector2(0.5f, 0.5f), ppu, 0, SpriteMeshType.FullRect);

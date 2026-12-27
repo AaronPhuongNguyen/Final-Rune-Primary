@@ -8,19 +8,27 @@ using UnityEngine;
 using UnityEngine.Tilemaps;
 using Debug = UnityEngine.Debug;
 
+public enum TileResolution { Low = 16, Medium = 32, High = 64, Ultra = 128 }
+
+// How terrain types blend into each other.
+public enum EdgeStyle { None, Crisp, Soft, Grainy }
+
 public class TerrainGenerator : MonoBehaviour
 {
     #region Inspector
-    [Tooltip("Empty = created as a child.")]
-    [SerializeField] private UnityEngine.Grid root;
-    [SerializeField] private Tile_Settings tiles = new Tile_Settings();
-    [SerializeField] private Blend_Settings blend = new Blend_Settings();
-    [SerializeField] private Loading_Settings loading = new Loading_Settings();
+    [Tooltip("Pixels per tile. Higher is sharper and uses more memory.")]
+    [SerializeField] private TileResolution resolution = TileResolution.Medium;
+    [SerializeField] private EdgeStyle edges = EdgeStyle.Soft;
+    [SerializeField] private int sortingOrder = -100;
+    [Tooltip("Optional. Empty = all tiles are generated from the terrain colours.")]
+    [SerializeField] private TileDatabase database;
     #endregion
 
     public event Action Generated;
     public bool IsGenerating { get; private set; }
     public float Progress { get; private set; }
+
+    private const int TileSteps = 10;
 
     // Draw order, lowest first. Higher terrain spreads its solid edge over lower.
     private static readonly TerrainType[] Order =
@@ -42,27 +50,31 @@ public class TerrainGenerator : MonoBehaviour
         public readonly List<(Vector3Int cell, int key)> Edges = new List<(Vector3Int, int)>();
     }
 
+    private const int ChunkSize = 32; // small chunks keep each frame short
+    private const float FrameBudgetMs = 6f;
+
+    private UnityEngine.Grid root;
     private Tilemap baseMap;
     private readonly Tilemap[] edgeMaps = new Tilemap[8];
     private TileFactory factory;
     private CancellationTokenSource cancel;
 
     #region Init
-    [ContextMenu("Generate")]
-    public async void Generate() => await GenerateAsync();
+    // Number of times GenerateAsync invokes step for a map of this size.
+    public static int StepCount(int width, int height) =>
+        1 + TileSteps + ((width + ChunkSize - 1) / ChunkSize) * ((height + ChunkSize - 1) / ChunkSize);
 
-    // True when every tile is placed.
-    public async Task<bool> GenerateAsync()
+    // Call from the main thread. True when every tile is placed.
+    public async Task<bool> GenerateAsync(GridGenerator grid, Action step = null, CancellationToken external = default)
     {
-        GridGenerator grid = GetComponentInParent<GridGenerator>();
         if (grid == null || !grid.IsReady)
         {
-            Debug.LogWarning("TerrainGenerator needs a generated GridGenerator on a parent.", this);
+            Debug.LogWarning("TerrainGenerator needs a generated GridGenerator.", this);
             return false;
         }
 
         cancel?.Cancel();
-        var source = cancel = new CancellationTokenSource();
+        var source = cancel = CancellationTokenSource.CreateLinkedTokenSource(external);
         var token = source.Token;
         IsGenerating = true;
         Progress = 0f;
@@ -72,32 +84,72 @@ public class TerrainGenerator : MonoBehaviour
             EnsureTilemaps(grid);
             ClearMaps();
             factory?.Dispose();
-            factory = new TileFactory(grid, tiles, blend);
+            factory = new TileFactory(grid, (int)resolution, edges, database);
 
             TerrainType[] cells = grid.CopyCells();
             int width = grid.Width, height = grid.Height;
             uint seed = grid.Seed;
-            int chunkSize = loading.ChunkSize, variants = tiles.Variants;
-            bool blending = blend.Enabled;
+            bool blending = edges != EdgeStyle.None;
 
             long started = Stopwatch.GetTimestamp();
             Chunk[] chunks = await Task.Run(
-                () => Plan(cells, width, height, seed, chunkSize, variants, blending, token), token);
+                () => Plan(cells, width, height, seed, blending, token), token);
             if (this == null || token.IsCancellationRequested) return false;
 
-            long budget = (long)(loading.FrameBudgetMs * Stopwatch.Frequency / 1000f);
+            step?.Invoke();
+
+            long budget = (long)(FrameBudgetMs * Stopwatch.Frequency / 1000f);
             long frameStart = Stopwatch.GetTimestamp();
 
+            // Waits for the next frame once this one has used its budget. False = stop.
+            async Task<bool> Pace()
+            {
+                if (Stopwatch.GetTimestamp() - frameStart < budget) return true;
+                factory.Apply();
+                await Task.Yield();
+                if (this == null || token.IsCancellationRequested) return false;
+                frameStart = Stopwatch.GetTimestamp();
+                return true;
+            }
+
+            // 1. Create the tiles first, so placing never has to paint many at once.
+            var types = new HashSet<TerrainType>(cells);
+            var keys = new HashSet<int>();
+            foreach (Chunk chunk in chunks)
+                foreach (var edge in chunk.Edges) keys.Add(edge.key);
+
+            int total = types.Count + keys.Count, done = 0, reported = 0;
+
+            void Advance()
+            {
+                done++;
+                while (reported < done * TileSteps / total)
+                {
+                    reported++;
+                    step?.Invoke();
+                }
+            }
+
+            foreach (TerrainType type in types)
+            {
+                factory.Base(type, 0);
+                Advance();
+                if (!await Pace()) return false;
+            }
+            foreach (int key in keys)
+            {
+                factory.Edge(key);
+                Advance();
+                if (!await Pace()) return false;
+            }
+
+            // 2. Place them.
             for (int i = 0; i < chunks.Length; i++)
             {
                 Place(chunks[i], cells, width);
                 Progress = (i + 1f) / chunks.Length;
-
-                if (Stopwatch.GetTimestamp() - frameStart < budget) continue;
-                factory.Apply();
-                await Task.Yield(); // continue next frame
-                if (this == null || token.IsCancellationRequested) return false;
-                frameStart = Stopwatch.GetTimestamp();
+                step?.Invoke();
+                if (!await Pace()) return false;
             }
             factory.Apply();
 
@@ -129,8 +181,9 @@ public class TerrainGenerator : MonoBehaviour
 
     #region Planning (background threads)
     private static Chunk[] Plan(TerrainType[] cells, int width, int height, uint seed,
-        int size, int variants, bool blending, CancellationToken token)
+        bool blending, CancellationToken token)
     {
+        const int size = ChunkSize;
         int columns = (width + size - 1) / size, rows = (height + size - 1) / size;
         var chunks = new Chunk[columns * rows];
 
@@ -237,9 +290,9 @@ public class TerrainGenerator : MonoBehaviour
         root.transform.SetPositionAndRotation(grid.Origin, Quaternion.identity);
         root.cellSize = new Vector3(grid.CellSize, grid.CellSize, 0f);
 
-        baseMap = EnsureMap("Base", tiles.SortingOrder);
+        baseMap = EnsureMap("Base", sortingOrder);
         for (int i = 0; i < Order.Length; i++)
-            edgeMaps[(int)Order[i]] = EnsureMap("Edge " + Order[i], tiles.SortingOrder + 1 + i);
+            edgeMaps[(int)Order[i]] = EnsureMap("Edge " + Order[i], sortingOrder + 1 + i);
     }
 
     private Tilemap EnsureMap(string label, int order)

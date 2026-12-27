@@ -1,0 +1,75 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ec25798e28f032a4295ffbdd394fd6fb, type: 3}
+  m_Name: TileDatabase
+  m_EditorClassIdentifier: 
+  entries:
+  - Name: DeepWater
+    Terrain: 0
+    Tiles:
+    - {fileID: 11400000, guid: 0b453781c0c800b41807871e328e7a37, type: 2}
+    - {fileID: 11400000, guid: 3d3eedb175b54e24b92dd5baa641d12e, type: 2}
+    - {fileID: 11400000, guid: f2d004cb90e51b94e9e9992b8baef1c0, type: 2}
+    - {fileID: 11400000, guid: e0113f0d094b31041bbac9e6400f0dd8, type: 2}
+  - Name: Water
+    Terrain: 1
+    Tiles:
+    - {fileID: 11400000, guid: 0b453781c0c800b41807871e328e7a37, type: 2}
+    - {fileID: 11400000, guid: 3d3eedb175b54e24b92dd5baa641d12e, type: 2}
+    - {fileID: 11400000, guid: f2d004cb90e51b94e9e9992b8baef1c0, type: 2}
+    - {fileID: 11400000, guid: e0113f0d094b31041bbac9e6400f0dd8, type: 2}
+  - Name: River
+    Terrain: 2
+    Tiles:
+    - {fileID: 11400000, guid: 0b453781c0c800b41807871e328e7a37, type: 2}
+    - {fileID: 11400000, guid: 3d3eedb175b54e24b92dd5baa641d12e, type: 2}
+    - {fileID: 11400000, guid: f2d004cb90e51b94e9e9992b8baef1c0, type: 2}
+    - {fileID: 11400000, guid: e0113f0d094b31041bbac9e6400f0dd8, type: 2}
+  - Name: Sand
+    Terrain: 3
+    Tiles:
+    - {fileID: 11400000, guid: 9c02b076a39504f44992019c0dfcc0d8, type: 2}
+    - {fileID: 11400000, guid: b99fcb435b856b3418481d6c791d1186, type: 2}
+    - {fileID: 11400000, guid: 883d3d2cfdc666e4692f96f7389911b0, type: 2}
+    - {fileID: 11400000, guid: 40351ac561e8a7c4eb397ffd3cb7d0cf, type: 2}
+  - Name: Mud
+    Terrain: 4
+    Tiles:
+    - {fileID: 11400000, guid: 23d991817b9f46646b3a000722e555f5, type: 2}
+    - {fileID: 11400000, guid: 3a731c6e474fcea48a6d2ac6529c5f6b, type: 2}
+    - {fileID: 11400000, guid: bbbf2e3b683bb15499731b78ddf80a80, type: 2}
+    - {fileID: 11400000, guid: 136038f602cf5da44b7b277f0adb4cff, type: 2}
+  - Name: Plain
+    Terrain: 5
+    Tiles:
+    - {fileID: 11400000, guid: 5567e2e0f20803345be89c8cfc0b6199, type: 2}
+    - {fileID: 11400000, guid: d20e719db84403a48a895ca942fc6acc, type: 2}
+    - {fileID: 11400000, guid: 80ec681c5e1ec984abc4810b62ad80dc, type: 2}
+    - {fileID: 11400000, guid: f5384e73fac6e1c41afb69f9ea195e87, type: 2}
+    - {fileID: 11400000, guid: b549300ef3d75b04889badc2ff682c81, type: 2}
+    - {fileID: 11400000, guid: 4c9d7cb396d65d14592585fe61ca5ca9, type: 2}
+    - {fileID: 11400000, guid: 830b773c17ca3144b846038aabac05bf, type: 2}
+    - {fileID: 11400000, guid: 815a2bb28e5394e4d813acff11b7b30c, type: 2}
+  - Name: Mountain
+    Terrain: 6
+    Tiles:
+    - {fileID: 11400000, guid: bed4a2e7c261940448d302f0354f368f, type: 2}
+    - {fileID: 11400000, guid: 15cda789186a2ea45ad560cc69bda7a7, type: 2}
+    - {fileID: 11400000, guid: a67f8c6fbb2cf0d4eb650066b34f4182, type: 2}
+    - {fileID: 11400000, guid: 414afd5212be6f347b644aee3386531f, type: 2}
+  - Name: Peak
+    Terrain: 7
+    Tiles:
+    - {fileID: 11400000, guid: bd9d1419f7ea8054eaa68886c1fafa51, type: 2}
+    - {fileID: 11400000, guid: f0c626b174cb3414395a0b4ec0e14f41, type: 2}
+    - {fileID: 11400000, guid: 0b0fb655a81ae2c4fbe13960f32801d7, type: 2}
+    - {fileID: 11400000, guid: a80e1349a6ff89c4b8cb236ff18d46e2, type: 2}

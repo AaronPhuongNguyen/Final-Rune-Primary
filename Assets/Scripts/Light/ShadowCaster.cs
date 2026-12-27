@@ -10,6 +10,11 @@ public class ShadowCaster : MonoBehaviour, IChunkItem
     [Tooltip("Height of the shadow compared with the sprite.")]
     [SerializeField, Range(0.1f, 2f)] private float heightScale = 1f;
 
+    [Tooltip("Fine-tune the feet, as a fraction of the visible width and height.")]
+    [SerializeField] private Vector2 feetOffset;
+
+    // Visible (non-transparent) part of each sprite, in sprite pixels.
+    private static readonly Dictionary<Sprite, Rect> visibleRects = new Dictionary<Sprite, Rect>();
     private static readonly Dictionary<Texture, Material> materials = new Dictionary<Texture, Material>();
     private static readonly int[] Triangles = { 0, 1, 2, 0, 2, 3 };
     private static readonly Vector3[] vertices = new Vector3[4];
@@ -30,13 +35,13 @@ public class ShadowCaster : MonoBehaviour, IChunkItem
     private void OnEnable()
     {
         if (body == null) body = GetComponent<SpriteRenderer>();
-        WorldManager world = WorldManager.Instance;
+        ChunkManager world = ChunkManager.Instance;
         if (world != null) world.Register(this);
     }
 
     private void OnDisable()
     {
-        WorldManager world = WorldManager.Existing;
+        ChunkManager world = ChunkManager.Existing;
         if (world != null) world.Unregister(this);
     }
 
@@ -48,7 +53,7 @@ public class ShadowCaster : MonoBehaviour, IChunkItem
 
     public void SetVisible(bool visible)
     {
-        WorldManager world = WorldManager.Existing;
+        ChunkManager world = ChunkManager.Existing;
         if (world == null) return;
 
         if (visible) world.Track(this);
@@ -64,23 +69,34 @@ public class ShadowCaster : MonoBehaviour, IChunkItem
         if (view != null) view.enabled = false;
     }
 
-    // Called by WorldManager. The mesh is rebuilt only when something changed.
+    // Called by ChunkManager. The mesh is rebuilt only when something changed.
     internal void Refresh(Shadow_Settings settings)
     {
         Sprite sprite = body.sprite;
-        Bounds bounds = body.bounds;
-        Vector2 feet = new Vector2(bounds.center.x, bounds.min.y + bounds.size.y * 0.08f);
-
-        if (sprite == null || !body.enabled
-            || !LightSource.Sample(feet, out Vector2 direction, out float length, out float dark))
+        if (sprite == null || !body.enabled)
         {
             Hide();
             return;
         }
 
-        Vector2 tip = direction * (bounds.size.y * heightScale * length);
+        // Measured from the pivot, so it scales with the object.
+        Rect shape = VisibleRect(sprite);
+        Vector2 scale = transform.lossyScale;
+        scale = new Vector2(Mathf.Abs(scale.x), Mathf.Abs(scale.y));
+        Vector2 local = (new Vector2(shape.center.x, shape.yMin) - sprite.pivot) / sprite.pixelsPerUnit;
+        if (body.flipX) local.x = -local.x;
+        Vector2 size = Vector2.Scale(shape.size / sprite.pixelsPerUnit, scale);
+        Vector2 feet = (Vector2)transform.position + Vector2.Scale(local, scale) + Vector2.Scale(feetOffset, size);
+
+        if (!LightSource.Sample(feet, out Vector2 direction, out float length, out float dark))
+        {
+            Hide();
+            return;
+        }
+
+        Vector2 tip = direction * (size.y * heightScale * length);
         (Vector2 feet, Vector2 tip, float width, float dark, Sprite sprite, bool flip) now =
-            (feet, tip, bounds.size.x, dark, sprite, body.flipX);
+            (feet, tip, size.x, dark, sprite, body.flipX);
         if (built && (now.feet - last.feet).sqrMagnitude < 0.0004f && (now.tip - last.tip).sqrMagnitude < 0.0025f
             && Mathf.Abs(now.dark - last.dark) < 0.02f && now.width == last.width
             && now.sprite == last.sprite && now.flip == last.flip)
@@ -89,30 +105,30 @@ public class ShadowCaster : MonoBehaviour, IChunkItem
             return;
         }
 
-        Build(settings, sprite, feet, direction, tip, bounds.size.x, dark);
+        Build(settings, sprite, shape, feet, direction, tip, size.x, dark);
         last = now;
         built = true;
         view.enabled = true;
     }
 
-    private void Build(Shadow_Settings settings, Sprite sprite, Vector2 feet, Vector2 direction,
+    private void Build(Shadow_Settings settings, Sprite sprite, Rect shape, Vector2 feet, Vector2 direction,
         Vector2 tip, float width, float dark)
     {
         if (view == null) CreateView(settings.SortingOrder);
 
-        Vector2 side = new Vector2(direction.y, -direction.x);
-        if (side.x < 0f) side = -side;
-        side *= width * 0.5f;
+        // The base stays almost flat on the ground, with a slight tilt for sideways shadows.
+        Vector2 side = new Vector2(1f, -0.3f * direction.x) * (width * 0.5f);
 
         vertices[0] = -side;
         vertices[1] = tip - side * settings.TipWidth;
         vertices[2] = tip + side * settings.TipWidth;
         vertices[3] = side;
 
-        Rect r = sprite.textureRect;
+        // Only the visible part of the sprite goes into the shadow.
+        Vector2 corner = sprite.textureRect.position - sprite.textureRectOffset;
         Texture texture = sprite.texture;
-        float left = r.xMin / texture.width, right = r.xMax / texture.width;
-        float bottom = r.yMin / texture.height, top = r.yMax / texture.height;
+        float left = (corner.x + shape.xMin) / texture.width, right = (corner.x + shape.xMax) / texture.width;
+        float bottom = (corner.y + shape.yMin) / texture.height, top = (corner.y + shape.yMax) / texture.height;
         if (body.flipX) (left, right) = (right, left);
         uvs[0] = new Vector2(left, bottom);
         uvs[1] = new Vector2(left, top);
@@ -135,11 +151,47 @@ public class ShadowCaster : MonoBehaviour, IChunkItem
         view.sharedMaterial = material;
     }
 
+    // Scanned once per sprite. Without Read/Write, the sprite's outline mesh is used instead.
+    private static Rect VisibleRect(Sprite sprite)
+    {
+        if (visibleRects.TryGetValue(sprite, out Rect cached)) return cached;
+
+        Vector2 min = new Vector2(float.MaxValue, float.MaxValue), max = -min;
+        if (sprite.texture.isReadable)
+        {
+            Rect t = sprite.textureRect;
+            int width = (int)t.width, height = (int)t.height;
+            Color[] pixels = sprite.texture.GetPixels((int)t.x, (int)t.y, width, height);
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                if (pixels[i].a < 0.1f) continue;
+                var p = new Vector2(i % width, i / width) + sprite.textureRectOffset;
+                min = Vector2.Min(min, p);
+                max = Vector2.Max(max, p + Vector2.one);
+            }
+        }
+        else
+        {
+            foreach (Vector2 vertex in sprite.vertices)
+            {
+                Vector2 p = vertex * sprite.pixelsPerUnit + sprite.pivot;
+                min = Vector2.Min(min, p);
+                max = Vector2.Max(max, p);
+            }
+        }
+
+        Rect result = max.x > min.x
+            ? Rect.MinMaxRect(min.x, min.y, max.x, max.y)
+            : new Rect(Vector2.zero, sprite.rect.size);
+        visibleRects[sprite] = result;
+        return result;
+    }
+
     private void CreateView(int sortingOrder)
     {
         // Not a child, so the object's rotation and scale don't affect the shadow.
         var shadow = new GameObject("Shadow", typeof(MeshFilter), typeof(MeshRenderer));
-        shadow.transform.SetParent(WorldManager.Existing.transform, true);
+        shadow.transform.SetParent(ChunkManager.Existing.transform, true);
         mesh = new Mesh { name = "Shadow" };
         mesh.MarkDynamic();
         shadow.GetComponent<MeshFilter>().sharedMesh = mesh;

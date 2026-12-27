@@ -61,7 +61,7 @@ public class LightSource : MonoBehaviour, ITick
         }
         else areas.Add(this);
 
-        _ = WorldManager.Instance; // makes sure shadows get processed
+        _ = ChunkManager.Instance; // makes sure shadows get processed
         TickManager.AddTick(this);
     }
 
