@@ -305,18 +305,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 72590ae2c3992c94ea01593af92e4ab6, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  chunk:
-    Size: 16
-    Margin: 1
-    CullInterval: 0.15
-  shadow:
-    StepInterval: 0.05
-    MaxPerStep: 150
-    BudgetMs: 1.5
-    SortingOrder: -60
-    TipWidth: 1.25
-    TipFade: 0.3
-  viewCamera: {fileID: 0}
+  generateOnStart: 1
 --- !u!1 &75954286
 GameObject:
   m_ObjectHideFlags: 0
@@ -680,11 +669,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 28c57dc0b80d69e4eb3bcb8b120417b1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  tg: {fileID: 1913871220}
-  generateOnStart: 1
   map:
-    Width: 1800
-    Height: 1800
+    Width: 900
+    Height: 900
     CellSize: 1
     RandomSeed: 0
     Seed: 20080601

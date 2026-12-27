@@ -188,8 +188,24 @@ public sealed class LoadingHandler : MonoBehaviour
             yield return null;
         }
 
+        // Final phase: hide the bar and counter, show the initializing text, and wait.
+        ShowInitializing(true);
+        yield return new WaitForSecondsRealtime(3);
+
+        ShowInitializing(false);
         IsLoading = false;
         SetVisible(false);
+    }
+
+    private void ShowInitializing(bool on)
+    {
+        if (on)
+        {
+            SetText(loadingLabel, "Initializing Game...");
+            SetText(stepLabel, "");
+        }
+        if (slider != null) slider.gameObject.SetActive(!on);
+        if (stepLabel != null) stepLabel.gameObject.SetActive(!on);
     }
 
     private void MarkChanged()

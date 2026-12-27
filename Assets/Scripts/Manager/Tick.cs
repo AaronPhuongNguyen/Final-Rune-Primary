@@ -24,7 +24,6 @@ public class TickManager : MonoBehaviour
         lateTicks.Clear();
         IsPaused = false;
         Speed = 1f;
-        DontDestroyOnLoad(new GameObject(nameof(TickManager), typeof(TickManager)));
     }
 
     #region Register

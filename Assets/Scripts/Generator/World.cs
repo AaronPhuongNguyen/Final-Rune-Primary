@@ -7,6 +7,8 @@ using UnityEngine;
 public class WorldManager : MonoBehaviour
 {
     [SerializeField] private bool generateOnStart = true;
+    [SerializeField] private bool generateGrid = true;
+    [SerializeField] private bool generateTerrain = true;
 
     public event Action Generated;
     public bool IsGenerating { get; private set; }
@@ -48,9 +50,12 @@ public class WorldManager : MonoBehaviour
     private void Declare()
     {
         if (!Application.isPlaying) return;
-        // Both step counts depend on the map size.
-        int width = Grid.TargetWidth, height = Grid.TargetHeight;
-        declared = GridGenerator.StepCount(width, height) + TerrainGenerator.StepCount(width, height);
+        // Only enabled generators add steps. Both counts depend on the map size.
+        int width = Grid != null ? Grid.TargetWidth : 0;
+        int height = Grid != null ? Grid.TargetHeight : 0;
+        declared = 0;
+        if (generateGrid) declared += GridGenerator.StepCount(width, height);
+        if (generateTerrain) declared += TerrainGenerator.StepCount(width, height);
         reported = 0;
         LoadingReport.Begin("World", declared);
     }
@@ -64,8 +69,8 @@ public class WorldManager : MonoBehaviour
 
         try
         {
-            if (!await Grid.GenerateAsync(() => Report("Grid", token), token)) return false;
-            if (!await Terrain.GenerateAsync(Grid, () => Report("Terrain", token), token)) return false;
+            if (generateGrid && !await Grid.GenerateAsync(() => Report("Grid", token), token)) return false;
+            if (generateTerrain && !await Terrain.GenerateAsync(Grid, () => Report("Terrain", token), token)) return false;
 
             IsReady = true;
             Generated?.Invoke();
