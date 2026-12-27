@@ -226,7 +226,7 @@ public sealed class LoadingHandler : MonoBehaviour
 
         int percent = Mathf.FloorToInt(Progress * 100f);
         SetText(stepLabel, TotalStep > 0 ? $"{Mathf.Min(CurrentStep, TotalStep)}/{TotalStep}" : "");
-        SetText(loadingLabel, $"Loading {asset} : {percent}%");
+        SetText(loadingLabel, $"Loading <{asset}> : {percent}%");
     }
 
     private static void SetText(Graphic label, string value)
@@ -257,7 +257,6 @@ public sealed class LoadingHandler : MonoBehaviour
         {
             if (!IsSceneObject(canvas)) canvas = Instantiate(canvas, transform);
             else if (canvas.gameObject != gameObject) canvas.transform.SetParent(transform, false);
-            canvas.gameObject.SetActive(true);
             canvas.sortingOrder = short.MaxValue;
         }
     }
@@ -265,9 +264,10 @@ public sealed class LoadingHandler : MonoBehaviour
     private void SetVisible(bool visible)
     {
         if (canvas == null) return;
+        // Works even if the object or the Canvas component was unticked in the editor.
+        canvas.enabled = visible;
         // When this component sits on the canvas itself, the object must stay active.
-        if (canvas.gameObject == gameObject) canvas.enabled = visible;
-        else canvas.gameObject.SetActive(visible);
+        if (canvas.gameObject != gameObject) canvas.gameObject.SetActive(visible);
     }
 
     private void BuildUI()

@@ -48,8 +48,9 @@ public class WorldManager : MonoBehaviour
     private void Declare()
     {
         if (!Application.isPlaying) return;
-        // The terrain step count depends on the map size.
-        declared = GridGenerator.StepCount + TerrainGenerator.StepCount(Grid.TargetWidth, Grid.TargetHeight);
+        // Both step counts depend on the map size.
+        int width = Grid.TargetWidth, height = Grid.TargetHeight;
+        declared = GridGenerator.StepCount(width, height) + TerrainGenerator.StepCount(width, height);
         reported = 0;
         LoadingReport.Begin("World", declared);
     }

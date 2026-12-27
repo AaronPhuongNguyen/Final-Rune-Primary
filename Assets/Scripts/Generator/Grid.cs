@@ -19,7 +19,9 @@ public class GridGenerator : MonoBehaviour
     #endregion
 
     public event Action Generated;
-    public const int StepCount = 3; // map, preview, apply
+    // Number of times GenerateAsync invokes step: about a quarter to a third of the world's total.
+    public static int StepCount(int width, int height) => Math.Max(30, width * height / 2048);
+    private static double secondsPerCell = 1e-6; // refined after every build
     public bool IsGenerating { get; private set; }
     public bool IsReady => data != null;
     // Current map snapshot, safe to use from any thread. Null before the first generation.
@@ -60,7 +62,7 @@ public class GridGenerator : MonoBehaviour
     private async void GenerateFromMenu() => await GenerateAsync();
 
     // Call from the main thread. A new call cancels the running one.
-    // step is invoked StepCount times as the work advances.
+    // step is invoked StepCount(width, height) times as the work advances.
     public async Task<bool> GenerateAsync(Action step = null, CancellationToken token = default)
     {
         cancel?.Cancel();
@@ -82,11 +84,28 @@ public class GridGenerator : MonoBehaviour
             float size = map.CellSize;
             Vector2 corner = new Vector2(width, height) * (-0.5f * size);
             // Region labelling runs in the background too.
-            GridData result = await Task.Run(
+            Task<GridData> build = Task.Run(
                 () => new GridData(builder.Build(), width, height, size, corner, terrain), source.Token);
 
+            // The build can't say how far it is, so the bar follows an estimate until it finishes.
+            int buildSteps = StepCount(width, height) - 2, sent = 0; // 2 left for preview and apply
+            if (step != null)
+            {
+                double expected = Math.Max(0.05, width * (double)height * secondsPerCell);
+                while (!build.IsCompleted)
+                {
+                    double elapsed = (Stopwatch.GetTimestamp() - started) / (double)Stopwatch.Frequency;
+                    int due = Math.Max(1, (int)(buildSteps * 0.95 * (1.0 - Math.Exp(-2.0 * elapsed / expected))));
+                    for (; sent < due; sent++) step();
+                    await Task.Yield();
+                    if (this == null || source.IsCancellationRequested) return false;
+                }
+            }
+            GridData result = await build;
+            secondsPerCell = (Stopwatch.GetTimestamp() - started) / (double)Stopwatch.Frequency / (width * (double)height);
+
             if (this == null || source.IsCancellationRequested) return false;
-            step?.Invoke();
+            for (; sent < buildSteps; sent++) step?.Invoke();
 
 #if UNITY_EDITOR
             int resolution = gizmo.Resolution;
