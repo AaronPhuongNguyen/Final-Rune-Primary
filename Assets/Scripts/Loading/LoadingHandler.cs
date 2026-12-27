@@ -258,6 +258,7 @@ public sealed class LoadingHandler : MonoBehaviour
             if (!IsSceneObject(canvas)) canvas = Instantiate(canvas, transform);
             else if (canvas.gameObject != gameObject) canvas.transform.SetParent(transform, false);
             canvas.gameObject.SetActive(true);
+            canvas.sortingOrder = short.MaxValue;
         }
     }
 
