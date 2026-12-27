@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 // Static access to the loading screen from any script. The handler is created on first use.
 // Adding this component in a scene just creates the handler early.
@@ -40,4 +41,23 @@ public class LoadingReport : MonoBehaviour
     {
         if (Handler != null) Handler.ReportStep(loadingText, count);
     }
+
+    #region Button events
+    // For UnityEvents (Button OnClick, Event Trigger): they need instance methods
+    // that return void and take at most one argument.
+    public void LoadByName(string sceneName) => LoadingScene(sceneName);
+    public void LoadByIndex(int buildIndex) => LoadingScene(buildIndex);
+    public void ReloadCurrent() => LoadingScene(SceneManager.GetActiveScene().buildIndex);
+
+    // Next scene in the build list, back to the first after the last.
+    public void LoadNext()
+    {
+        int count = SceneManager.sceneCountInBuildSettings;
+        if (count > 0) LoadingScene((SceneManager.GetActiveScene().buildIndex + 1) % count);
+    }
+
+    public void AddSteps(int count) => AddStep(count);
+    public void ReportOne() => ReportStep();
+    public void ReportNamed(string loadingText) => ReportStep(loadingText);
+    #endregion
 }
