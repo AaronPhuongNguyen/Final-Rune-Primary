@@ -33,7 +33,7 @@ public sealed class LoadingHandler : MonoBehaviour
     [SerializeField] private Graphic loadingLabel;
     [Tooltip("Optional. Shows: 2/5")]
     [SerializeField] private Graphic stepLabel;
-    [Tooltip("Goes from black to white with the progress. Empty = the first Image in the canvas.")]
+    [Tooltip("Brightens from 50% to 100% with the progress. Empty = the first Image in the canvas.")]
     [SerializeField] private Graphic background;
     [Tooltip("Optional. Rotates while loading.")]
     [SerializeField] private RectTransform spinner;
@@ -227,7 +227,7 @@ public sealed class LoadingHandler : MonoBehaviour
     {
         dirty = false;
         // Multiplies the image's own colour, so the Image component is left unchanged.
-        if (background != null) background.canvasRenderer.SetColor(Color.Lerp(Color.black, Color.white, Progress));
+        if (background != null) background.canvasRenderer.SetColor(Color.Lerp(Color.gray, Color.white, Progress));
         if (slider != null) slider.value = Mathf.Lerp(slider.minValue, slider.maxValue, Progress);
 
         int percent = Mathf.FloorToInt(Progress * 100f);

@@ -212,7 +212,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   mode: 0
   root: {fileID: 2048909128}
-  speed: 250
+  speed: 50
   padding: 0
   backgroundTravel: 100
   angle: 0
@@ -267,6 +267,7 @@ MonoBehaviour:
   slider: {fileID: 810922376}
   loadingLabel: {fileID: 697228287}
   stepLabel: {fileID: 1918629773}
+  background: {fileID: 7364906}
   spinner: {fileID: 2021988497}
 --- !u!1 &418335299
 GameObject:
