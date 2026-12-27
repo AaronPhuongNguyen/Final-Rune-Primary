@@ -33,6 +33,8 @@ public sealed class LoadingHandler : MonoBehaviour
     [SerializeField] private Graphic loadingLabel;
     [Tooltip("Optional. Shows: 2/5")]
     [SerializeField] private Graphic stepLabel;
+    [Tooltip("Goes from black to white with the progress. Empty = the first Image in the canvas.")]
+    [SerializeField] private Graphic background;
     [Tooltip("Optional. Rotates while loading.")]
     [SerializeField] private RectTransform spinner;
 
@@ -54,6 +56,8 @@ public sealed class LoadingHandler : MonoBehaviour
         transform.SetParent(null);
         DontDestroyOnLoad(gameObject);
         SetupUI();
+        // The automatic design replaces the canvas, so any old reference is dropped.
+        if (autoDesign || background == null) background = canvas.GetComponentInChildren<Image>(true);
         SetVisible(false);
     }
 
@@ -222,6 +226,8 @@ public sealed class LoadingHandler : MonoBehaviour
     private void Refresh()
     {
         dirty = false;
+        // Multiplies the image's own colour, so the Image component is left unchanged.
+        if (background != null) background.canvasRenderer.SetColor(Color.Lerp(Color.black, Color.white, Progress));
         if (slider != null) slider.value = Mathf.Lerp(slider.minValue, slider.maxValue, Progress);
 
         int percent = Mathf.FloorToInt(Progress * 100f);

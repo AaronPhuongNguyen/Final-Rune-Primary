@@ -8,6 +8,7 @@ public enum MoveMode
 }
 
 // Moves a UI element around inside its root. Add it to an Image or Text under your canvas.
+// An element as large as the root (a background) is enlarged a little and drifts without showing gaps.
 [RequireComponent(typeof(RectTransform))]
 public sealed class CanvasAnimation : MonoBehaviour
 {
@@ -18,6 +19,9 @@ public sealed class CanvasAnimation : MonoBehaviour
     [SerializeField, Min(0f)] private float speed = 250f;
     [Tooltip("Gap kept from the edges (PingPong and Random).")]
     [SerializeField, Min(0f)] private float padding;
+
+    [Tooltip("Full-screen images only: how far they can drift from the centre, in canvas units.")]
+    [SerializeField, Min(0f)] private float backgroundTravel = 100f;
 
     [Header("Linear")]
     [Tooltip("Degrees. 0 = right, 90 = up.")]
@@ -30,11 +34,13 @@ public sealed class CanvasAnimation : MonoBehaviour
     private RectTransform self;
     private Vector2 position, direction, target;
     private float wait;
-    private bool started;
+    private bool started, covers; // covers = at least as large as the root
+    private Vector3 baseScale;
 
     private void Awake()
     {
         self = (RectTransform)transform;
+        baseScale = self.localScale;
         if (root == null) root = transform.parent as RectTransform;
         if (root == null)
         {
@@ -55,7 +61,8 @@ public sealed class CanvasAnimation : MonoBehaviour
 
     private void Update()
     {
-        // Edges are read each frame, so resolution changes are handled.
+        // Sizes are read each frame, so resolution changes are handled.
+        FitBackground();
         GetLimits(out Vector2 min, out Vector2 max);
         if (!started) Begin(min, max);
 
@@ -65,6 +72,8 @@ public sealed class CanvasAnimation : MonoBehaviour
         switch (mode)
         {
             case MoveMode.PingPong: Bounce(min, max, delta); break;
+            // Wrapping a background would show a gap, so it bounces instead.
+            case MoveMode.Linear when covers: Bounce(min, max, delta); break;
             case MoveMode.Linear: Wrap(min, max, delta); break;
             default: Wander(min, max, delta); break;
         }
@@ -127,25 +136,38 @@ public sealed class CanvasAnimation : MonoBehaviour
     private static Vector2 RandomPoint(Vector2 min, Vector2 max) =>
         new Vector2(RNG.GetFloat(min.x, max.x), RNG.GetFloat(min.y, max.y));
 
-    // Range of positions for this element. Linear lets it leave the root completely.
+    // Gives a full-screen element room to move.
+    private void FitBackground()
+    {
+        Vector2 area = root.rect.size;
+        Vector2 own = Vector2.Scale(self.rect.size, baseScale);
+        covers = own.x >= area.x - 1f && own.y >= area.y - 1f && own.x > 0f && own.y > 0f;
+
+        float zoom = 1f;
+        if (covers)
+            zoom = Mathf.Max(1f, Mathf.Max((area.x + 2f * backgroundTravel) / own.x, (area.y + 2f * backgroundTravel) / own.y));
+        self.localScale = new Vector3(baseScale.x * zoom, baseScale.y * zoom, baseScale.z);
+    }
+
+    // Range of positions for this element. Linear lets a small one leave the root completely.
     private void GetLimits(out Vector2 min, out Vector2 max)
     {
         Rect area = root.rect, own = self.rect;
         Vector3 scale = self.localScale;
         Vector2 low = Vector2.Scale(own.min, scale), high = Vector2.Scale(own.max, scale);
 
-        if (mode == MoveMode.Linear)
+        if (mode == MoveMode.Linear && !covers)
         {
             min = area.min - high;
             max = area.max - low;
             return;
         }
 
-        Vector2 gap = new Vector2(padding, padding);
+        Vector2 gap = covers ? Vector2.zero : new Vector2(padding, padding);
         min = area.min - low + gap;
         max = area.max - high - gap;
-        // Element larger than the root: keep it centred on that axis.
-        if (min.x > max.x) min.x = max.x = (min.x + max.x) * 0.5f;
-        if (min.y > max.y) min.y = max.y = (min.y + max.y) * 0.5f;
+        // Element larger than the root: the range flips, and it pans while still covering that axis.
+        if (min.x > max.x) (min.x, max.x) = (max.x, min.x);
+        if (min.y > max.y) (min.y, max.y) = (max.y, min.y);
     }
 }
