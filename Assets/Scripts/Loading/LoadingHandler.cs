@@ -6,6 +6,7 @@ using UnityEngine.UI;
 
 // Persistent loading screen. Uses your canvas, or builds its own. Use it through LoadingReport.
 // Progress = (scene load + current step) / (1 + total step). Without a scene load: current / total.
+// Time.timeScale is 0 while loading and 1 when the screen closes.
 [DisallowMultipleComponent]
 [DefaultExecutionOrder(-100)] // awake before any script that reports steps
 public sealed class LoadingHandler : MonoBehaviour
@@ -35,7 +36,7 @@ public sealed class LoadingHandler : MonoBehaviour
     [SerializeField] private Graphic stepLabel;
     [Tooltip("Brightens from 50% to 100% with the progress. Empty = the first Image in the canvas.")]
     [SerializeField] private Graphic background;
-    [Tooltip("Optional. Rotates while loading.")]
+    [Tooltip("Optional. Rotates until the loading screen closes.")]
     [SerializeField] private RectTransform spinner;
 
     private string asset;
@@ -61,10 +62,24 @@ public sealed class LoadingHandler : MonoBehaviour
         SetVisible(false);
     }
 
+    private void Update()
+    {
+        if (!IsLoading || spinner == null) return;
+        float delta = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+        spinner.Rotate(0f, 0f, -SpinSpeed * delta);
+    }
+
+    // Keeps the game paused even if another script changes the time scale while loading.
+    private void LateUpdate()
+    {
+        if (IsLoading) Time.timeScale = 0f;
+    }
+
     private void OnDestroy()
     {
         if (Instance != this) return;
         Instance = null;
+        if (IsLoading) Time.timeScale = 1f; // never leave the game paused
         if (canvas != null && canvas.gameObject != gameObject) Destroy(canvas.gameObject);
     }
 
@@ -128,6 +143,7 @@ public sealed class LoadingHandler : MonoBehaviour
     private void Begin(string loadingText)
     {
         IsLoading = true;
+        Time.timeScale = 0f;
         asset = loadingText;
         CurrentStep = TotalStep = added = 0;
         Progress = sceneProgress = 0f;
@@ -195,6 +211,7 @@ public sealed class LoadingHandler : MonoBehaviour
         ShowInitializing(false);
         IsLoading = false;
         SetVisible(false);
+        Time.timeScale = 1f;
     }
 
     private void ShowInitializing(bool on)
@@ -235,7 +252,6 @@ public sealed class LoadingHandler : MonoBehaviour
             dirty = true;
         }
 
-        if (spinner != null) spinner.Rotate(0f, 0f, -SpinSpeed * delta);
         if (dirty) Refresh();
     }
 

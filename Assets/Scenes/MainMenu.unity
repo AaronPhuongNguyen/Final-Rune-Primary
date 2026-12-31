@@ -262,7 +262,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 903d792af7d156844bcf1b7789d9e492, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  autoDesign: 0
+  autoDesign: 1
   canvas: {fileID: 2048909131}
   slider: {fileID: 810922376}
   loadingLabel: {fileID: 697228287}
@@ -1307,19 +1307,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   keyboardAndMouse: 1
-  keys:
-    Attack1MouseIndex: 0
-    Attack2MouseIndex: 1
-    Skill1Key: 49
-    Skill1NumpadKey: 257
-    Skill2Key: 50
-    Skill2NumpadKey: 258
-    ReloadKey: 114
-    InteractKey: 102
-    ZoomInKey: 61
-    ZoomInNumpadKey: 270
-    ZoomOutKey: 45
-    ZoomOutNumpadKey: 269
 --- !u!1 &1894888296
 GameObject:
   m_ObjectHideFlags: 0
