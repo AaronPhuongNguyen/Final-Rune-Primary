@@ -25,12 +25,12 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _CurveSize: 1.8
-    - _CurveStrength: 0.35
-    - _Dust: 0.35
-    - _DustScale: 7
-    - _Patch: 5
-    - _Shade: 0.12
-    - _Softness: 0.3
+    - _CurveSize: 1.5
+    - _CurveStrength: 0.3
+    - _Dust: 0.75
+    - _DustScale: 10
+    - _Patch: 7
+    - _Shade: 0.3
+    - _Softness: 0.2
     m_Colors: []
   m_BuildTextureStacks: []

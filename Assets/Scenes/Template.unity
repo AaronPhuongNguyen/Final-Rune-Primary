@@ -184,7 +184,7 @@ Camera:
   far clip plane: 1000
   field of view: 60
   orthographic: 1
-  orthographic size: 5
+  orthographic size: 8
   m_Depth: -1
   m_CullingMask:
     serializedVersion: 2
@@ -776,11 +776,11 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   map:
-    Width: 300
-    Height: 300
+    Width: 500
+    Height: 500
     CellSize: 1
     RandomSeed: 0
-    Seed: 20080601
+    Seed: 10608002
   noise:
     Scale: 90
     Octaves: 5
@@ -884,8 +884,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 770f42ae5058540468a7274c8893827b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  terrainMaterial: {fileID: 2100000, guid: cdf85ba198dca6d41b18ca034ba18dfc, type: 2}
   resolution: 32
-  edges: 2
   sortingOrder: -100
   database: {fileID: 11400000, guid: 7cb877e7347cec546a1bc65f9098f4ca, type: 2}
   waterMaterial: {fileID: 2100000, guid: 286c94f493c70034cbc204662a0473ce, type: 2}
