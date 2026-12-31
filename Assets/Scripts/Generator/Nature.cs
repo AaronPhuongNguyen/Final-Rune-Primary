@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 using UnityEngine;
 using Debug = UnityEngine.Debug;
 
-public class NatureGenerator : MonoBehaviour
+public class NatureGenerator : MonoBehaviour, ITick
 {
     #region Inspector
     [SerializeField] private NatureData database;
@@ -14,6 +14,10 @@ public class NatureGenerator : MonoBehaviour
 
     private const int RowsPerStep = 16;
     private const float FrameBudgetMs = 6f;
+    private const float GrowthInterval = 60f; // seconds of game time
+    private const float GrowthStep = 0.1f;
+    private const float MinStartGrowth = 0.1f;
+    private const float MaxStartGrowth = 0.8f;
 
     public event Action Generated;
     public event Action<NatureBody> Removed;
@@ -25,8 +29,45 @@ public class NatureGenerator : MonoBehaviour
     private int width, height;
     private GridGenerator grid;
     private CancellationTokenSource cancel;
+    private Transform vegetation, mineral; // containers of the views
+    private float growthTimer;
 
     public static int StepCount(int width, int height) => (height + RowsPerStep - 1) / RowsPerStep;
+
+    #region Tick
+    private void OnEnable() => TickManager.AddTick(this);
+    private void OnDisable() => TickManager.RemoveTick(this);
+
+    public void Tick(float dt)
+    {
+        if (IsGenerating || Count == 0) return;
+        growthTimer += dt;
+
+        while (growthTimer >= GrowthInterval)
+        {
+            growthTimer -= GrowthInterval;
+            for (int i = 0; i < bodies.Count; i++) bodies[i]?.Grow(GrowthStep);
+        }
+    }
+
+    public Transform ContainerOf(NatureType type) =>
+        type == NatureType.Mineral
+            ? EnsureContainer(ref mineral, "Mineral")
+            : EnsureContainer(ref vegetation, "Vegetation");
+
+    private Transform EnsureContainer(ref Transform container, string label)
+    {
+        if (container != null) return container;
+        if (this == null) return null; // being destroyed
+        container = transform.Find(label);
+        if (container == null)
+        {
+            container = new GameObject(label).transform;
+            container.SetParent(transform, false);
+        }
+        return container;
+    }
+    #endregion
 
     #region Generation
     // Call from the main thread. A new call cancels the running one.
@@ -50,6 +91,8 @@ public class NatureGenerator : MonoBehaviour
         try
         {
             Prepare(source);
+            ContainerOf(NatureType.Vegetation);
+            ContainerOf(NatureType.Mineral);
             var random = new System.Random(unchecked((int)grid.Seed));
             var offset = new Vector2(random.Next(1000, 10000), random.Next(1000, 10000));
             TerrainType[] cells = grid.CopyCells();
@@ -73,7 +116,9 @@ public class NatureGenerator : MonoBehaviour
                     if (random.NextDouble() >= (forest ? density.Forest : density.Open)) continue;
 
                     NatureEntry pick = database.Pick(biome, forest, (float)random.NextDouble());
-                    if (pick != null) Add(pick, new Vector2Int(x, y));
+                    if (pick == null) continue;
+                    float growth = Mathf.Lerp(MinStartGrowth, MaxStartGrowth, (float)random.NextDouble());
+                    Add(pick, new Vector2Int(x, y), growth);
                 }
 
                 if ((y + 1) % RowsPerStep != 0 && y != height - 1) continue;
@@ -115,9 +160,9 @@ public class NatureGenerator : MonoBehaviour
         for (int i = 0; i < idAt.Length; i++) idAt[i] = -1;
     }
 
-    private NatureBody Add(NatureEntry data, Vector2Int cell)
+    private NatureBody Add(NatureEntry data, Vector2Int cell, float growth)
     {
-        var body = new NatureBody(this, bodies.Count, data, cell, grid.CellToWorld(cell));
+        var body = new NatureBody(this, bodies.Count, data, cell, grid.CellToWorld(cell), grid.CellSize, growth);
         bodies.Add(body);
         idAt[cell.y * width + cell.x] = body.Id;
         Count++;
@@ -134,6 +179,7 @@ public class NatureGenerator : MonoBehaviour
         bodies.Clear();
         idAt = null;
         Count = 0;
+        growthTimer = 0f;
     }
 
     private void OnDestroy()
@@ -170,7 +216,7 @@ public class NatureGenerator : MonoBehaviour
         body = null;
         if (data == null || data.Prefab == null || grid == null || idAt == null) return false;
         if (!grid.IsWalkable(cell.x, cell.y) || HasNature(cell)) return false;
-        body = Add(data, cell);
+        body = Add(data, cell, UnityEngine.Random.Range(MinStartGrowth, MaxStartGrowth));
         return true;
     }
 

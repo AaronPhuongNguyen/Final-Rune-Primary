@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 public enum NatureZone { Anywhere, Forest, Open }
+public enum NatureType { Vegetation, Mineral }
 
 [Serializable]
 public class NatureEntry
@@ -14,6 +15,14 @@ public class NatureEntry
     public TerrainType[] Biomes = { TerrainType.Plain };
     public NatureZone Zone = NatureZone.Anywhere;
     public bool Destructible = true;
+    [Tooltip("Which container it goes under.")]
+    public NatureType Type = NatureType.Vegetation;
+    [Tooltip("On: starts small and grows over time. Off: always full size (ore, rock).")]
+    public bool CanGrowUp = true;
+    [Tooltip("Visual height in cells. Trees about 2.5, rocks about 1. 0 = keep the prefab's size.")]
+    [Min(0f)] public float Height = 2.5f;
+    [Tooltip("Random size difference. 0.15 = up to 15% bigger or smaller.")]
+    [Range(0f, 0.5f)] public float HeightVariation = 0.15f;
     [Tooltip("Higher = picked more often. 0 = never.")]
     [Min(0f)] public float Weight = 1f;
 
@@ -39,7 +48,7 @@ public class Biome_Density
 }
 
 // Everything the NatureGenerator needs: what can spawn, where and how often.
-[CreateAssetMenu(fileName = "NatureData", menuName = "Lib/Nature Data")]
+[CreateAssetMenu(fileName = "NatureData", menuName = "World/Nature Data")]
 public class NatureData : ScriptableObject
 {
     [SerializeField] private List<NatureEntry> entries = new List<NatureEntry>();

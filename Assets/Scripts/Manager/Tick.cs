@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -17,13 +16,23 @@ public class TickManager : MonoBehaviour
     public static float Speed { get; private set; } = 1f;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-    private static void Create()
+    private static void ResetState()
     {
         ticks.Clear();
         fixTicks.Clear();
         lateTicks.Clear();
         IsPaused = false;
         Speed = 1f;
+    }
+
+    // After the scene, so a TickManager already placed there is not duplicated.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void Create()
+    {
+        TickManager manager = FindAnyObjectByType<TickManager>();
+        if (manager == null) manager = new GameObject(nameof(TickManager)).AddComponent<TickManager>();
+        manager.transform.SetParent(null);
+        DontDestroyOnLoad(manager.gameObject);
     }
 
     #region Register
@@ -84,15 +93,20 @@ public class TickManager : MonoBehaviour
     }
     #endregion
 }
+
 // Replaces Update.
 public interface ITick
 {
     void Tick(float dt);
-}// Replaces FixedUpdate.
+}
+
+// Replaces FixedUpdate.
 public interface IFixTick
 {
     void FixTick(float dt);
-}// Replaces LateUpdate.
+}
+
+// Replaces LateUpdate.
 public interface ILateTick
 {
     void LateTick(float dt);

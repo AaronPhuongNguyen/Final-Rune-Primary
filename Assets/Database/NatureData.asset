@@ -1,0 +1,63 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4483ebbab5ed1c54d809ef680d2d4a63, type: 3}
+  m_Name: NatureData
+  m_EditorClassIdentifier: 
+  entries:
+  - Name: Oak Tree
+    Prefab: {fileID: 500930007076070981, guid: 43f0e8747a624bc46b4af3d7be938118, type: 3}
+    Biomes: 05
+    Zone: 0
+    Destructible: 1
+    Height: 2.5
+    HeightVariation: 0.15
+    Weight: 8
+  - Name: Birch Tree
+    Prefab: {fileID: 500930007076070981, guid: a974ee5c33276b64daee6cbbf8cbceee, type: 3}
+    Biomes: 05
+    Zone: 0
+    Destructible: 1
+    Height: 2.5
+    HeightVariation: 0.15
+    Weight: 7
+  - Name: Cypress Tree
+    Prefab: {fileID: 500930007076070981, guid: 361ba5368e551c846a65a64bf79f5aa2, type: 3}
+    Biomes: 04
+    Zone: 0
+    Destructible: 1
+    Height: 1.5
+    HeightVariation: 0.3
+    Weight: 6
+  - Name: Pine Tree
+    Prefab: {fileID: 500930007076070981, guid: 2999728e9705457439946c69e3d979bc, type: 3}
+    Biomes: 04
+    Zone: 0
+    Destructible: 1
+    Height: 1.5
+    HeightVariation: 0.3
+    Weight: 5
+  densities:
+  - Biome: 5
+    Open: 0.03
+    Forest: 0.4
+  - Biome: 6
+    Open: 0.1
+    Forest: 0.25
+  - Biome: 1
+    Open: 0.02
+    Forest: 0.02
+  - Biome: 4
+    Open: 0.02
+    Forest: 0.02
+  forestSize: 24
+  forestThreshold: 0.55
+  clearRadius: 4
