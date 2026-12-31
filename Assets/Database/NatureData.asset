@@ -32,8 +32,8 @@ MonoBehaviour:
     Destructible: 1
     Type: 0
     CanGrowUp: 1
-    MinStartGrowth: 0.1
-    MaxStartGrowth: 0.8
+    MinStartGrowth: 0.5
+    MaxStartGrowth: 1
     Height: 2.5
     HeightVariation: 0.15
     Weight: 7
@@ -44,7 +44,7 @@ MonoBehaviour:
     Destructible: 1
     Type: 0
     CanGrowUp: 1
-    MinStartGrowth: 0.1
+    MinStartGrowth: 0.5
     MaxStartGrowth: 0.8
     Height: 1.5
     HeightVariation: 0.3
@@ -56,7 +56,7 @@ MonoBehaviour:
     Destructible: 1
     Type: 0
     CanGrowUp: 1
-    MinStartGrowth: 0.1
+    MinStartGrowth: 0.5
     MaxStartGrowth: 0.8
     Height: 1.5
     HeightVariation: 0.3
@@ -72,8 +72,8 @@ MonoBehaviour:
     Open: 0.02
     Forest: 0.02
   - Biome: 4
-    Open: 0.02
-    Forest: 0.02
+    Open: 0.03
+    Forest: 0.04
   forestSize: 24
   forestThreshold: 0.55
   clearRadius: 4

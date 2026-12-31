@@ -28,7 +28,7 @@ public sealed class TileFactory
     private Texture2D atlas;
     private int slot;
 
-    public TileFactory(GridGenerator grid, int pixelsPerTile, EdgeStyle style, TileDatabase database)
+    public TileFactory(GridGenerator grid, int pixelsPerTile, TileDatabase database)
     {
         this.grid = grid;
         this.database = database;
@@ -36,14 +36,6 @@ public sealed class TileFactory
         size = pixelsPerTile;
         ppu = size / grid.CellSize;
         padded = new Color32[(size + 2) * (size + 2)];
-
-        // Solid edge width, grain distance and grain density, in tiles.
-        (edgeWidth, scatterWidth, scatterDensity) = style switch
-        {
-            EdgeStyle.Crisp => (0.08f, 0.25f, 0.25f),
-            EdgeStyle.Grainy => (0.12f, 0.9f, 0.7f),
-            _ => (0.18f, 0.6f, 0.45f)
-        };
     }
 
     public TileBase Base(TerrainType type, int variant)

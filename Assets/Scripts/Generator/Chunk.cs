@@ -19,6 +19,7 @@ public class ChunkManager : MonoBehaviour, ILateTick
     private readonly Dictionary<IChunkItem, Vector2Int> where = new Dictionary<IChunkItem, Vector2Int>();
     private readonly List<IChunkItem> dynamics = new List<IChunkItem>();
     private readonly List<ShadowCaster> casters = new List<ShadowCaster>(); // visible only
+    private readonly List<IChunkItem> changed = new List<IChunkItem>(); // used by Cull
     private RectInt visible;
     private bool showAll;
     private float cullTimer, shadowTimer;
@@ -119,6 +120,8 @@ public class ChunkManager : MonoBehaviour, ILateTick
 
     private void Cull()
     {
+        changed.Clear();
+
         // Moving objects may have crossed into another chunk.
         foreach (IChunkItem item in dynamics)
         {
@@ -126,7 +129,7 @@ public class ChunkManager : MonoBehaviour, ILateTick
             if (key == old) continue;
             chunks[old].Remove(item);
             Add(item, key);
-            item.SetVisible(IsShown(key));
+            changed.Add(item);
         }
 
         bool all = target == null;
@@ -137,21 +140,24 @@ public class ChunkManager : MonoBehaviour, ILateTick
             int r = chunk.Radius;
             next = new RectInt(centre.x - r, centre.y - r, r * 2 + 1, r * 2 + 1);
         }
-        if (all == showAll && next.Equals(visible)) return;
 
-        bool wasAll = showAll;
-        RectInt old2 = visible;
-        showAll = all;
-        visible = next;
-
-        // Only chunks that changed state are touched.
-        foreach (var pair in chunks)
+        if (all != showAll || !next.Equals(visible))
         {
-            bool before = wasAll || old2.Contains(pair.Key);
-            bool now = IsShown(pair.Key);
-            if (before == now) continue;
-            foreach (IChunkItem item in pair.Value) item.SetVisible(now);
+            bool wasAll = showAll;
+            RectInt previous = visible;
+            showAll = all;
+            visible = next;
+
+            // Only chunks that changed state are touched.
+            foreach (var pair in chunks)
+                if ((wasAll || previous.Contains(pair.Key)) != IsShown(pair.Key))
+                    changed.AddRange(pair.Value);
         }
+
+        // Done after the loops: SetVisible enables objects, which may register or unregister items.
+        for (int i = 0; i < changed.Count; i++)
+            if (where.TryGetValue(changed[i], out Vector2Int key))
+                changed[i].SetVisible(IsShown(key));
     }
     #endregion
 

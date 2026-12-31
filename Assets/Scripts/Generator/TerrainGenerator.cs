@@ -3,73 +3,54 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
-using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Tilemaps;
 using Debug = UnityEngine.Debug;
 
 public enum TileResolution { Low = 16, Medium = 32, High = 64, Ultra = 128 }
 
-// How terrain types blend into each other.
-public enum EdgeStyle { None, Crisp, Soft, Grainy }
-
+// Draws the whole map as one surface. The shader blends the terrain types.
 public class TerrainGenerator : MonoBehaviour
 {
     #region Inspector
-    [Tooltip("Pixels per tile. Higher is sharper and uses more memory.")]
+    [Tooltip("A material using the World/TerrainBlend shader.")]
+    [SerializeField] private Material terrainMaterial;
+    [Tooltip("Pixels per cell. Higher is sharper and uses more memory.")]
     [SerializeField] private TileResolution resolution = TileResolution.Medium;
-    [SerializeField] private EdgeStyle edges = EdgeStyle.Soft;
     [SerializeField] private int sortingOrder = -100;
-    [Tooltip("Optional. Empty = all tiles are generated from the terrain colours.")]
+    [Tooltip("Optional. Empty = textures are generated from the terrain colours.")]
     [SerializeField] private TileDatabase database;
+
+    [Header("Water")]
+    [Tooltip("A material using the World/Water2D shader.")]
+    [SerializeField] private Material waterMaterial;
+    [Tooltip("Cells from the shore until the water has its deep colour.")]
+    [SerializeField, Range(1, 30)] private int deepAfter = 8;
     #endregion
 
     public event Action Generated;
     public bool IsGenerating { get; private set; }
     public float Progress { get; private set; }
 
-    private const int TileSteps = 10;
+    private const int Types = 8;
+    private const int Variants = 4; // the shader expects 4 layers per type
 
-    // Draw order, lowest first. Higher terrain spreads its solid edge over lower.
-    private static readonly TerrainType[] Order =
-    {
-        TerrainType.DeepWater, TerrainType.Water, TerrainType.River, TerrainType.Mud,
-        TerrainType.Sand, TerrainType.Plain, TerrainType.Mountain, TerrainType.Peak
-    };
-    private static readonly int[] Priority = BuildPriority();
-    private static readonly int2[] Offsets =
-    {
-        new int2(0, 1), new int2(1, 1), new int2(1, 0), new int2(1, -1),
-        new int2(0, -1), new int2(-1, -1), new int2(-1, 0), new int2(-1, 1)
-    };
-
-    private sealed class Chunk
-    {
-        public BoundsInt Bounds;
-        public byte[] Variants;
-        public readonly List<(Vector3Int cell, int key)> Edges = new List<(Vector3Int, int)>();
-    }
-
-    private const int ChunkSize = 32; // small chunks keep each frame short
-    private const float FrameBudgetMs = 6f;
-
-    private UnityEngine.Grid root;
-    private Tilemap baseMap;
-    private readonly Tilemap[] edgeMaps = new Tilemap[8];
-    private TileFactory factory;
     private CancellationTokenSource cancel;
+    private MeshRenderer ground, water;
+    private Mesh groundMesh, waterMesh;
+    private Texture2D cellMap, waterMask;
+    private Texture2DArray layers;
 
     #region Init
-    // Number of times GenerateAsync invokes step for a map of this size.
-    public static int StepCount(int width, int height) =>
-        1 + TileSteps + ((width + ChunkSize - 1) / ChunkSize) * ((height + ChunkSize - 1) / ChunkSize);
+    // Number of times GenerateAsync invokes step: one per terrain type, then ground and water.
+    public static int StepCount(int width, int height) => Types + 2;
 
-    // Call from the main thread. True when every tile is placed.
+    // Call from the main thread. True when the terrain is visible.
     public async Task<bool> GenerateAsync(GridGenerator grid, Action step = null, CancellationToken external = default)
     {
-        if (grid == null || !grid.IsReady)
+        if (grid == null || !grid.IsReady || terrainMaterial == null)
         {
-            Debug.LogWarning("TerrainGenerator needs a generated GridGenerator.", this);
+            Debug.LogWarning("TerrainGenerator needs a generated GridGenerator and a Terrain Material.", this);
             return false;
         }
 
@@ -81,80 +62,44 @@ public class TerrainGenerator : MonoBehaviour
 
         try
         {
-            EnsureTilemaps(grid);
-            ClearMaps();
-            factory?.Dispose();
-            factory = new TileFactory(grid, (int)resolution, edges, database);
-
-            TerrainType[] cells = grid.CopyCells();
-            int width = grid.Width, height = grid.Height;
-            uint seed = grid.Seed;
-            bool blending = edges != EdgeStyle.None;
-
+            if (ground != null) ground.enabled = false;
+            if (water != null) water.enabled = false;
             long started = Stopwatch.GetTimestamp();
-            Chunk[] chunks = await Task.Run(
-                () => Plan(cells, width, height, seed, blending, token), token);
-            if (this == null || token.IsCancellationRequested) return false;
-
-            step?.Invoke();
-
-            long budget = (long)(FrameBudgetMs * Stopwatch.Frequency / 1000f);
-            long frameStart = Stopwatch.GetTimestamp();
-
-            // Waits for the next frame once this one has used its budget. False = stop.
-            async Task<bool> Pace()
-            {
-                if (Stopwatch.GetTimestamp() - frameStart < budget) return true;
-                factory.Apply();
-                await Task.Yield();
-                if (this == null || token.IsCancellationRequested) return false;
-                frameStart = Stopwatch.GetTimestamp();
-                return true;
-            }
-
-            // 1. Create the tiles first, so placing never has to paint many at once.
-            var types = new HashSet<TerrainType>(cells);
-            var keys = new HashSet<int>();
-            foreach (Chunk chunk in chunks)
-                foreach (var edge in chunk.Edges) keys.Add(edge.key);
-
-            int total = types.Count + keys.Count, done = 0, reported = 0;
+            int done = 0;
 
             void Advance()
             {
-                done++;
-                while (reported < done * TileSteps / total)
-                {
-                    reported++;
-                    step?.Invoke();
-                }
-            }
-
-            foreach (TerrainType type in types)
-            {
-                factory.Base(type, 0);
-                Advance();
-                if (!await Pace()) return false;
-            }
-            foreach (int key in keys)
-            {
-                factory.Edge(key);
-                Advance();
-                if (!await Pace()) return false;
-            }
-
-            // 2. Place them.
-            for (int i = 0; i < chunks.Length; i++)
-            {
-                Place(chunks[i], cells, width);
-                Progress = (i + 1f) / chunks.Length;
+                Progress = ++done / (float)StepCount(grid.Width, grid.Height);
                 step?.Invoke();
-                if (!await Pace()) return false;
             }
-            factory.Apply();
+
+            int size = (int)resolution;
+            if (layers != null) Destroy(layers);
+            layers = new Texture2DArray(size, size, Types * Variants, TextureFormat.RGBA32, true)
+            {
+                filterMode = FilterMode.Trilinear,
+                wrapMode = TextureWrapMode.Repeat
+            };
+
+            for (int type = 0; type < Types; type++)
+            {
+                for (int v = 0; v < Variants; v++)
+                    layers.SetPixels32(LayerPixels(grid, (TerrainType)type, v, size), type * Variants + v);
+                Advance();
+                await Task.Yield();
+                if (this == null || token.IsCancellationRequested) return false;
+            }
+            layers.Apply(true, true); // builds the mipmaps
+
+            TerrainType[] cells = grid.CopyCells();
+            BuildGround(grid, cells);
+            Advance();
+
+            if (!await BuildWater(grid, cells, token)) return false;
+            Advance();
 
             double ms = (Stopwatch.GetTimestamp() - started) * 1000.0 / Stopwatch.Frequency;
-            Debug.Log($"Terrain tiles placed in {ms:F0} ms", this);
+            Debug.Log($"Terrain built in {ms:F0} ms", this);
             Generated?.Invoke();
             return true;
         }
@@ -175,144 +120,232 @@ public class TerrainGenerator : MonoBehaviour
     private void OnDestroy()
     {
         cancel?.Cancel();
-        factory?.Dispose();
+        if (groundMesh != null) Destroy(groundMesh);
+        if (waterMesh != null) Destroy(waterMesh);
+        if (cellMap != null) Destroy(cellMap);
+        if (waterMask != null) Destroy(waterMask);
+        if (layers != null) Destroy(layers);
     }
     #endregion
 
-    #region Planning (background threads)
-    private static Chunk[] Plan(TerrainType[] cells, int width, int height, uint seed,
-        bool blending, CancellationToken token)
+    #region Ground
+    private void BuildGround(GridGenerator grid, TerrainType[] cells)
     {
-        const int size = ChunkSize;
-        int columns = (width + size - 1) / size, rows = (height + size - 1) / size;
-        var chunks = new Chunk[columns * rows];
+        int width = grid.Width, height = grid.Height;
+        var pixels = new Color32[cells.Length];
+        for (int i = 0; i < cells.Length; i++) pixels[i] = new Color32((byte)cells[i], 0, 0, 255);
 
-        Parallel.For(0, chunks.Length, new ParallelOptions { CancellationToken = token }, index =>
+        if (cellMap != null) Destroy(cellMap);
+        cellMap = new Texture2D(width, height, TextureFormat.RGBA32, false, true)
         {
-            int startX = index % columns * size, startY = index / columns * size;
-            int w = Math.Min(size, width - startX), h = Math.Min(size, height - startY);
-            var chunk = new Chunk
-            {
-                Bounds = new BoundsInt(startX, startY, 0, w, h, 1),
-                Variants = new byte[w * h]
-            };
-            var masks = new int[8];
+            filterMode = FilterMode.Point,
+            wrapMode = TextureWrapMode.Clamp
+        };
+        cellMap.SetPixels32(pixels);
+        cellMap.Apply(false, true);
 
-            for (int y = startY; y < startY + h; y++)
-                for (int x = startX; x < startX + w; x++)
-                {
-                    uint hash = math.hash(new uint3((uint)x, (uint)y, seed));
-                    chunk.Variants[(y - startY) * w + x - startX] = (byte)(hash & 255);
-                    if (!blending) continue;
-
-                    TerrainType own = cells[y * width + x];
-                    Array.Clear(masks, 0, masks.Length);
-                    for (int n = 0; n < 8; n++)
-                    {
-                        int nx = x + Offsets[n].x, ny = y + Offsets[n].y;
-                        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
-                        TerrainType other = cells[ny * width + nx];
-                        if (other != own) masks[(int)other] |= 1 << n;
-                    }
-
-                    for (int t = 0; t < 8; t++)
-                    {
-                        int mask = Trim(masks[t]);
-                        if (mask == 0) continue;
-                        int key = TileFactory.Key((TerrainType)t, Priority[t] > Priority[(int)own],
-                            (int)(hash >> 8) % 2 & 1, mask);
-                        chunk.Edges.Add((new Vector3Int(x, y, 0), key));
-                    }
-                }
-            chunks[index] = chunk;
-        });
-        return chunks;
-    }
-
-    // A corner only matters when neither side next to it is set (256 masks become 47).
-    private static int Trim(int mask)
-    {
-        if ((mask & (TileFactory.N | TileFactory.E)) != 0) mask &= ~TileFactory.NE;
-        if ((mask & (TileFactory.E | TileFactory.S)) != 0) mask &= ~TileFactory.SE;
-        if ((mask & (TileFactory.S | TileFactory.W)) != 0) mask &= ~TileFactory.SW;
-        if ((mask & (TileFactory.W | TileFactory.N)) != 0) mask &= ~TileFactory.NW;
-        return mask;
-    }
-
-    private static int[] BuildPriority()
-    {
-        var priority = new int[Order.Length];
-        for (int i = 0; i < Order.Length; i++) priority[(int)Order[i]] = i;
-        return priority;
-    }
-    #endregion
-
-    #region Tilemaps (main thread)
-    private void Place(Chunk chunk, TerrainType[] cells, int width)
-    {
-        BoundsInt b = chunk.Bounds;
-        var block = new TileBase[chunk.Variants.Length];
-        for (int i = 0; i < block.Length; i++)
+        if (ground == null)
         {
-            int x = b.xMin + i % b.size.x, y = b.yMin + i / b.size.x;
-            block[i] = factory.Base(cells[y * width + x], chunk.Variants[i]);
+            var surface = new GameObject("Ground", typeof(MeshFilter), typeof(MeshRenderer));
+            surface.transform.SetParent(transform, false);
+            ground = surface.GetComponent<MeshRenderer>();
+            groundMesh = new Mesh { name = "Ground" };
+            surface.GetComponent<MeshFilter>().sharedMesh = groundMesh;
         }
-        baseMap.SetTilesBlock(b, block);
 
-        var positions = new List<Vector3Int>[8];
-        var placed = new List<TileBase>[8];
-        foreach (var (cell, key) in chunk.Edges)
-        {
-            int type = key >> 11;
-            if (positions[type] == null)
+        float w = width * grid.CellSize, h = height * grid.CellSize;
+        groundMesh.Clear();
+        groundMesh.vertices = new[] { Vector3.zero, new Vector3(0f, h), new Vector3(w, h), new Vector3(w, 0f) };
+        groundMesh.uv = new[] { Vector2.zero, Vector2.up, Vector2.one, Vector2.right };
+        groundMesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+        groundMesh.RecalculateBounds();
+
+        ground.transform.position = grid.Origin;
+        ground.sharedMaterial = terrainMaterial;
+        ground.sortingOrder = sortingOrder;
+
+        var block = new MaterialPropertyBlock();
+        block.SetTexture("_CellMap", cellMap);
+        block.SetTexture("_Layers", layers);
+        block.SetVector("_MapSize", new Vector4(width, height, 0f, 0f));
+        ground.SetPropertyBlock(block);
+        ground.enabled = true;
+    }
+
+    // Your tile's sprite when the database has one, otherwise a soft noise of the terrain colour.
+    private Color32[] LayerPixels(GridGenerator grid, TerrainType type, int variant, int size)
+    {
+        TileBase[] set = database != null ? database.Get(type) : null;
+        if (set != null && set.Length > 0 && set[variant % set.Length] is Tile tile && tile.sprite != null)
+            return ReadSprite(tile.sprite, size);
+
+        Color color = grid.ColorOf(type);
+        var pixels = new Color32[size * size];
+        float offset = (int)type * 13.7f + variant * 5.3f;
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
             {
-                positions[type] = new List<Vector3Int>();
-                placed[type] = new List<TileBase>();
+                // Waves that repeat exactly once per cell, so there are no seams.
+                float u = x * 2f * Mathf.PI / size, v = y * 2f * Mathf.PI / size;
+                float soft = Mathf.Sin(2f * u + 3f * Mathf.Sin(v + offset)) * Mathf.Sin(3f * v + 2f * Mathf.Sin(u - offset));
+                float grain = Mathf.Repeat(Mathf.Sin(x * 12.9898f + y * 78.233f + offset) * 43758.5453f, 1f) - 0.5f;
+                Color shade = color * (1f + soft * 0.04f + grain * 0.07f);
+                shade.a = 1f;
+                pixels[y * size + x] = shade;
             }
-            positions[type].Add(cell);
-            placed[type].Add(factory.Edge(key));
-        }
-
-        for (int t = 0; t < 8; t++)
-            if (positions[t] != null) edgeMaps[t].SetTiles(positions[t].ToArray(), placed[t].ToArray());
+        return pixels;
     }
 
-    private void EnsureTilemaps(GridGenerator grid)
+    // Copies through the GPU, so the sprite does not need Read/Write enabled.
+    private static Color32[] ReadSprite(Sprite sprite, int size)
     {
-        if (root == null)
+        Texture2D sheet = sprite.texture;
+        Rect rect = sprite.textureRect;
+        RenderTexture target = RenderTexture.GetTemporary(size, size, 0, RenderTextureFormat.ARGB32);
+        RenderTexture previous = RenderTexture.active;
+        Graphics.Blit(sheet, target,
+            new Vector2(rect.width / sheet.width, rect.height / sheet.height),
+            new Vector2(rect.x / sheet.width, rect.y / sheet.height));
+
+        RenderTexture.active = target;
+        var copy = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        copy.ReadPixels(new Rect(0, 0, size, size), 0, 0);
+        Color32[] pixels = copy.GetPixels32();
+
+        RenderTexture.active = previous;
+        RenderTexture.ReleaseTemporary(target);
+        Destroy(copy);
+        return pixels;
+    }
+    #endregion
+
+    #region Water
+    // One animated layer over all river and ocean cells.
+    private async Task<bool> BuildWater(GridGenerator grid, TerrainType[] cells, CancellationToken token)
+    {
+        if (waterMaterial == null)
         {
-            Transform found = transform.Find("TilemapRoot");
-            GameObject holder = found != null ? found.gameObject : new GameObject("TilemapRoot");
-            holder.transform.SetParent(transform, false);
-            if (!holder.TryGetComponent(out root)) root = holder.AddComponent<UnityEngine.Grid>();
+            Debug.LogWarning("TerrainGenerator has no Water Material, so the water is not animated.", this);
+            return true;
         }
 
-        root.transform.SetPositionAndRotation(grid.Origin, Quaternion.identity);
-        root.cellSize = new Vector3(grid.CellSize, grid.CellSize, 0f);
+        int width = grid.Width, height = grid.Height, depthRange = deepAfter;
+        Color32[] pixels = await Task.Run(() => PaintWater(cells, width, height, depthRange), token);
+        if (this == null || token.IsCancellationRequested) return false;
 
-        baseMap = EnsureMap("Base", sortingOrder);
-        for (int i = 0; i < Order.Length; i++)
-            edgeMaps[(int)Order[i]] = EnsureMap("Edge " + Order[i], sortingOrder + 1 + i);
-    }
-
-    private Tilemap EnsureMap(string label, int order)
-    {
-        Transform child = root.transform.Find(label);
-        if (child == null)
+        if (waterMask != null) Destroy(waterMask);
+        waterMask = new Texture2D(width, height, TextureFormat.RGBA32, false, true)
         {
-            child = new GameObject(label).transform;
-            child.SetParent(root.transform, false);
+            filterMode = FilterMode.Bilinear,
+            wrapMode = TextureWrapMode.Clamp
+        };
+        waterMask.SetPixels32(pixels);
+        waterMask.Apply(false, true);
+
+        if (water == null)
+        {
+            var surface = new GameObject("Water", typeof(MeshFilter), typeof(MeshRenderer));
+            surface.transform.SetParent(transform, false);
+            water = surface.GetComponent<MeshRenderer>();
+            waterMesh = new Mesh { name = "Water" };
+            surface.GetComponent<MeshFilter>().sharedMesh = waterMesh;
         }
-        if (!child.TryGetComponent(out Tilemap tilemap)) tilemap = child.gameObject.AddComponent<Tilemap>();
-        if (!child.TryGetComponent(out TilemapRenderer view)) view = child.gameObject.AddComponent<TilemapRenderer>();
-        view.sortingOrder = order;
-        return tilemap;
+
+        float w = width * grid.CellSize, h = height * grid.CellSize;
+        waterMesh.Clear();
+        waterMesh.vertices = new[] { Vector3.zero, new Vector3(0f, h), new Vector3(w, h), new Vector3(w, 0f) };
+        waterMesh.uv = new[] { Vector2.zero, Vector2.up, Vector2.one, Vector2.right };
+        waterMesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+        waterMesh.RecalculateBounds();
+
+        water.transform.position = grid.Origin;
+        water.sharedMaterial = waterMaterial;
+        water.sortingOrder = sortingOrder + 1; // just above the terrain
+
+        var block = new MaterialPropertyBlock();
+        block.SetTexture("_WaterMask", waterMask);
+        block.SetVector("_MaskSize", new Vector4(width, height, 0f, 0f));
+        block.SetFloat("_CurveStrength", terrainMaterial.GetFloat("_CurveStrength"));
+        block.SetFloat("_CurveSize", terrainMaterial.GetFloat("_CurveSize"));
+        water.SetPropertyBlock(block);
+        water.enabled = true;
+        return true;
     }
 
-    private void ClearMaps()
+    private static bool IsSea(TerrainType type) => type == TerrainType.Water || type == TerrainType.DeepWater;
+    private static bool IsWater(TerrainType type) => IsSea(type) || type == TerrainType.River;
+
+    // R = water, G = depth, BA = direction the river flows.
+    private static Color32[] PaintWater(TerrainType[] cells, int width, int height, int depthRange)
     {
-        baseMap.ClearAllTiles();
-        foreach (var tilemap in edgeMaps) tilemap.ClearAllTiles();
+        int[] fromShore = Distance(cells, width, height, t => !IsWater(t), IsWater);
+        int[] fromSea = Distance(cells, width, height, IsSea, t => t == TerrainType.River);
+        var pixels = new Color32[cells.Length];
+
+        for (int i = 0; i < cells.Length; i++)
+        {
+            TerrainType type = cells[i];
+            float depth = 0f;
+            Vector2 flow = Vector2.zero;
+
+            if (IsWater(type))
+            {
+                depth = fromShore[i] < 0 ? 1f : Mathf.Clamp01((fromShore[i] - 1f) / depthRange);
+                if (type == TerrainType.DeepWater) depth = Mathf.Max(depth, 0.75f);
+                if (type == TerrainType.River) depth = Mathf.Min(depth, 0.35f);
+            }
+
+            // Downstream = towards neighbours that are closer to the sea.
+            if (type == TerrainType.River && fromSea[i] > 0)
+            {
+                int x = i % width, y = i / width;
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        int nx = x + dx, ny = y + dy;
+                        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+                        int other = fromSea[ny * width + nx];
+                        if (other >= 0 && other < fromSea[i]) flow += new Vector2(dx, dy);
+                    }
+                flow.Normalize();
+            }
+
+            pixels[i] = new Color32(
+                (byte)(IsWater(type) ? 255 : 0),
+                (byte)(depth * 255f),
+                (byte)(128 + Mathf.RoundToInt(flow.x * 127f)),
+                (byte)(128 + Mathf.RoundToInt(flow.y * 127f)));
+        }
+        return pixels;
+    }
+
+    // Steps from the nearest start cell, moving only through 'pass' cells. -1 = never reached.
+    private static int[] Distance(TerrainType[] cells, int width, int height,
+        System.Predicate<TerrainType> start, System.Predicate<TerrainType> pass)
+    {
+        var distance = new int[cells.Length];
+        var open = new Queue<int>();
+        for (int i = 0; i < cells.Length; i++)
+        {
+            if (start(cells[i])) open.Enqueue(i);
+            else distance[i] = -1;
+        }
+
+        while (open.Count > 0)
+        {
+            int i = open.Dequeue(), x = i % width, y = i / width;
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    int nx = x + dx, ny = y + dy;
+                    if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+                    int next = ny * width + nx;
+                    if (distance[next] >= 0 || !pass(cells[next])) continue;
+                    distance[next] = distance[i] + 1;
+                    open.Enqueue(next);
+                }
+        }
+        return distance;
     }
     #endregion
 }
