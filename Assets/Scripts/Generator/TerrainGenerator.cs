@@ -26,6 +26,8 @@ public class TerrainGenerator : MonoBehaviour
     [SerializeField] private Material waterMaterial;
     [Tooltip("Cells from the shore until the water has its deep colour.")]
     [SerializeField, Range(1, 30)] private int deepAfter = 8;
+    [Tooltip("Depth in the middle of a wide river. The deep ocean is 0.75 to 1.")]
+    [SerializeField, Range(0f, 0.7f)] private float riverDepth = 0.55f;
     #endregion
 
     public event Action Generated;
@@ -230,7 +232,8 @@ public class TerrainGenerator : MonoBehaviour
         }
 
         int width = grid.Width, height = grid.Height, depthRange = deepAfter;
-        Color32[] pixels = await Task.Run(() => PaintWater(cells, width, height, depthRange), token);
+        float riverMax = riverDepth;
+        Color32[] pixels = await Task.Run(() => PaintWater(cells, width, height, depthRange, riverMax), token);
         if (this == null || token.IsCancellationRequested) return false;
 
         if (waterMask != null) Destroy(waterMask);
@@ -276,7 +279,7 @@ public class TerrainGenerator : MonoBehaviour
     private static bool IsWater(TerrainType type) => IsSea(type) || type == TerrainType.River;
 
     // R = water, G = depth, BA = direction the river flows.
-    private static Color32[] PaintWater(TerrainType[] cells, int width, int height, int depthRange)
+    private static Color32[] PaintWater(TerrainType[] cells, int width, int height, int depthRange, float riverMax)
     {
         int[] fromShore = Distance(cells, width, height, t => !IsWater(t), IsWater);
         int[] fromSea = Distance(cells, width, height, IsSea, t => t == TerrainType.River);
@@ -292,7 +295,9 @@ public class TerrainGenerator : MonoBehaviour
             {
                 depth = fromShore[i] < 0 ? 1f : Mathf.Clamp01((fromShore[i] - 1f) / depthRange);
                 if (type == TerrainType.DeepWater) depth = Mathf.Max(depth, 0.75f);
-                if (type == TerrainType.River) depth = Mathf.Min(depth, 0.35f);
+                // Rivers deepen from the banks to the middle, but stay shallower than the deep ocean.
+                if (type == TerrainType.River)
+                    depth = riverMax * Mathf.Clamp01(0.75f + (fromShore[i] - 1) * 0.125f);
             }
 
             // Downstream = towards neighbours that are closer to the sea.
