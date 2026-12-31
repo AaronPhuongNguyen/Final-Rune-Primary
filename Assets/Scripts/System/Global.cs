@@ -7,7 +7,7 @@ public enum MoveType { Normal, Slide, Teleport }
 // Counter-clockwise from the right, 45 degrees apart.
 public enum Direction8 { Right, UpRight, Up, UpLeft, Left, DownLeft, Down, DownRight }
 
-public static class GFunctions
+public static partial class GFunctions
 {
     #region Movement
     private const float FallbackDeltaTime = 1f / 60f;

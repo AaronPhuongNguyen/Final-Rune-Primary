@@ -2,18 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using UnityEngine;
-using UnityEngine.Rendering.Universal;
 
-
-
-// Splits the map into chunks, culls them, and spreads shadow work over time.
+// Splits the map into chunks, shows those around the target, and spreads shadow work over time.
 [DefaultExecutionOrder(-50)]
 public class ChunkManager : MonoBehaviour, ILateTick
 {
     [SerializeField] private Chunk_Settings chunk = new Chunk_Settings();
     [SerializeField] private Shadow_Settings shadow = new Shadow_Settings();
-    [Tooltip("Empty = Camera.main. Should be orthographic.")]
-    [SerializeField] private Camera viewCamera;
+    [Tooltip("Chunks are shown around this. Empty = show all chunks.")]
+    [SerializeField] private Transform target;
 
     private static ChunkManager instance;
     private static bool quitting;
@@ -23,10 +20,12 @@ public class ChunkManager : MonoBehaviour, ILateTick
     private readonly List<IChunkItem> dynamics = new List<IChunkItem>();
     private readonly List<ShadowCaster> casters = new List<ShadowCaster>(); // visible only
     private RectInt visible;
+    private bool showAll;
     private float cullTimer, shadowTimer;
     private int cursor;
 
     public Shadow_Settings Shadows => shadow;
+    public Transform Target => target;
 
     // Null while the game is closing.
     public static ChunkManager Instance
@@ -67,7 +66,15 @@ public class ChunkManager : MonoBehaviour, ILateTick
 
     #region Chunks
     public Vector2Int ChunkOf(Vector2 world)
-        => new Vector2Int(Mathf.FloorToInt(world.x / chunk.Size), Mathf.FloorToInt(world.y / chunk.Size));
+        => new Vector2Int(Mathf.FloorToInt(world.x / chunk.Side), Mathf.FloorToInt(world.y / chunk.Side));
+
+    public bool IsShown(Vector2Int key) => showAll || visible.Contains(key);
+
+    public void SetTarget(Transform value)
+    {
+        target = value;
+        Cull();
+    }
 
     public void Register(IChunkItem item)
     {
@@ -75,7 +82,7 @@ public class ChunkManager : MonoBehaviour, ILateTick
         Vector2Int key = ChunkOf(item.Position);
         Add(item, key);
         if (item.IsDynamic) dynamics.Add(item);
-        item.SetVisible(visible.Contains(key));
+        item.SetVisible(IsShown(key));
     }
 
     public void Unregister(IChunkItem item)
@@ -83,7 +90,7 @@ public class ChunkManager : MonoBehaviour, ILateTick
         if (item == null || !where.TryGetValue(item, out Vector2Int key)) return;
         chunks[key].Remove(item);
         where.Remove(item);
-        dynamics.Remove(item);
+        if (item.IsDynamic) dynamics.Remove(item);
         item.SetVisible(false);
     }
 
@@ -119,34 +126,32 @@ public class ChunkManager : MonoBehaviour, ILateTick
             if (key == old) continue;
             chunks[old].Remove(item);
             Add(item, key);
-            item.SetVisible(visible.Contains(key));
+            item.SetVisible(IsShown(key));
         }
 
-        Camera cam = viewCamera != null ? viewCamera : Camera.main;
-        if (cam == null) return;
+        bool all = target == null;
+        RectInt next = visible;
+        if (!all)
+        {
+            Vector2Int centre = ChunkOf(target.position);
+            int r = chunk.Radius;
+            next = new RectInt(centre.x - r, centre.y - r, r * 2 + 1, r * 2 + 1);
+        }
+        if (all == showAll && next.Equals(visible)) return;
 
-        Vector2 half = new Vector2(cam.orthographicSize * cam.aspect, cam.orthographicSize);
-        Vector2 centre = cam.transform.position;
-        Vector2Int min = ChunkOf(centre - half) - Vector2Int.one * chunk.Margin;
-        Vector2Int max = ChunkOf(centre + half) + Vector2Int.one * (chunk.Margin + 1);
-        var next = new RectInt(min.x, min.y, max.x - min.x, max.y - min.y);
-        if (next.Equals(visible)) return;
-
-        // Only chunks that entered or left the view are touched.
-        Toggle(visible, next, false);
-        Toggle(next, visible, true);
+        bool wasAll = showAll;
+        RectInt old2 = visible;
+        showAll = all;
         visible = next;
-    }
 
-    private void Toggle(RectInt area, RectInt except, bool show)
-    {
-        for (int y = area.yMin; y < area.yMax; y++)
-            for (int x = area.xMin; x < area.xMax; x++)
-            {
-                var key = new Vector2Int(x, y);
-                if (except.Contains(key) || !chunks.TryGetValue(key, out List<IChunkItem> list)) continue;
-                foreach (IChunkItem item in list) item.SetVisible(show);
-            }
+        // Only chunks that changed state are touched.
+        foreach (var pair in chunks)
+        {
+            bool before = wasAll || old2.Contains(pair.Key);
+            bool now = IsShown(pair.Key);
+            if (before == now) continue;
+            foreach (IChunkItem item in pair.Value) item.SetVisible(now);
+        }
     }
     #endregion
 
@@ -185,6 +190,7 @@ public class ChunkManager : MonoBehaviour, ILateTick
     }
     #endregion
 }
+
 public interface IChunkItem
 {
     Vector2 Position { get; }
@@ -195,9 +201,10 @@ public interface IChunkItem
 [Serializable]
 public class Chunk_Settings
 {
-    [Min(4f)] public float Size = 16f;
-    [Tooltip("Extra chunks around the camera, so long shadows don't pop.")]
-    [Range(0, 3)] public int Margin = 1;
+    [Tooltip("Chunk width and height in game units (8x8 cells when the cell size is 1).")]
+    [Min(1f)] public float Side = 8f;
+    [Tooltip("Chunks shown on each side of the target. 1 = 3x3.")]
+    [Range(0, 6)] public int Radius = 1;
     [Min(0.02f)] public float CullInterval = 0.15f;
 }
 

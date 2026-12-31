@@ -13,12 +13,18 @@ public class PoolingManager : MonoBehaviour
     // Objects currently in use.
     private static readonly HashSet<GameObject> subscribers = new HashSet<GameObject>();
 
+    private readonly List<GameObject> stale = new List<GameObject>();
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void Create()
     {
         pool.Clear();
         prefabOf.Clear();
         subscribers.Clear();
+
+        var holder = new GameObject(nameof(PoolingManager));
+        DontDestroyOnLoad(holder);
+        holder.AddComponent<PoolingManager>();
     }
 
     private void Start() => InvokeRepeating(nameof(Sweep), CheckInterval, CheckInterval);
@@ -68,7 +74,7 @@ public class PoolingManager : MonoBehaviour
     // Returns subscribers that were switched off without being removed.
     private void Sweep()
     {
-        var stale = new List<GameObject>();
+        stale.Clear();
         foreach (var obj in subscribers)
             if (obj == null || !obj.activeSelf) stale.Add(obj);
 
@@ -78,8 +84,8 @@ public class PoolingManager : MonoBehaviour
             {
                 subscribers.Remove(obj);
                 prefabOf.Remove(obj);
-                continue;
             }
+            else addToPool(obj);
         }
     }
 }

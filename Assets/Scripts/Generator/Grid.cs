@@ -149,7 +149,16 @@ public class GridGenerator : MonoBehaviour
 
     #region Queries
     public bool InBounds(int x, int y) => data != null && data.InBounds(x, y);
-    public bool IsWalkable(int x, int y) => data != null && data.IsWalkable(x, y);
+    private readonly HashSet<Vector2Int> blocked = new HashSet<Vector2Int>(); // cells taken by objects
+
+    public void SetBlocked(Vector2Int cell, bool value)
+    {
+        if (value) blocked.Add(cell);
+        else blocked.Remove(cell);
+    }
+
+    public bool IsWalkable(int x, int y) =>
+        data != null && data.IsWalkable(x, y) && !blocked.Contains(new Vector2Int(x, y));
     public bool IsWalkable(Vector2 world) { Vector2Int c = WorldToCell(world); return IsWalkable(c.x, c.y); }
 
     public Vector2Int WorldToCell(Vector2 world)

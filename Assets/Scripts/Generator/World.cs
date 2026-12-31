@@ -3,18 +3,20 @@ using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
 
-// Runs the world workflow (Grid, then Terrain) and reports it to the loading screen.
+// Runs the world workflow (Grid, Terrain, then Nature) and reports it to the loading screen.
 public class WorldManager : MonoBehaviour
 {
     [SerializeField] private bool generateOnStart = true;
     [SerializeField] private bool generateGrid = true;
     [SerializeField] private bool generateTerrain = true;
+    [SerializeField] private bool generateNature = true;
 
     public event Action Generated;
     public bool IsGenerating { get; private set; }
     public bool IsReady { get; private set; }
     public GridGenerator Grid { get; private set; }
     public TerrainGenerator Terrain { get; private set; }
+    public NatureGenerator Nature { get; private set; }
 
     private CancellationTokenSource cancel;
     private int declared, reported; // loading steps of the current run
@@ -50,12 +52,13 @@ public class WorldManager : MonoBehaviour
     private void Declare()
     {
         if (!Application.isPlaying) return;
-        // Only enabled generators add steps. Both counts depend on the map size.
+        // Only enabled generators add steps. All counts depend on the map size.
         int width = Grid != null ? Grid.TargetWidth : 0;
         int height = Grid != null ? Grid.TargetHeight : 0;
         declared = 0;
         if (generateGrid) declared += GridGenerator.StepCount(width, height);
         if (generateTerrain) declared += TerrainGenerator.StepCount(width, height);
+        if (generateNature) declared += NatureGenerator.StepCount(width, height);
         reported = 0;
         LoadingReport.Begin("World", declared);
     }
@@ -69,8 +72,13 @@ public class WorldManager : MonoBehaviour
 
         try
         {
-            if (generateGrid && !await Grid.GenerateAsync(() => Report("Grid", token), token)) return false;
+            if (generateGrid)
+            {
+                Nature.Clear(); // old objects don't belong on the new map
+                if (!await Grid.GenerateAsync(() => Report("Grid", token), token)) return false;
+            }
             if (generateTerrain && !await Terrain.GenerateAsync(Grid, () => Report("Terrain", token), token)) return false;
+            if (generateNature && !await Nature.GenerateAsync(Grid, () => Report("Nature", token), token)) return false;
 
             IsReady = true;
             Generated?.Invoke();
@@ -107,11 +115,12 @@ public class WorldManager : MonoBehaviour
         reported = declared = 0;
     }
 
-    // Grid and Terrain are children of World. Found, moved or created as needed.
+    // Generators are children of World. Found, moved or created as needed.
     private void EnsureChildren()
     {
         Grid = EnsureChild(Grid, "GridGenerator");
         Terrain = EnsureChild(Terrain, "TerrainGenerator");
+        Nature = EnsureChild(Nature, "NatureGenerator");
     }
 
     private T EnsureChild<T>(T current, string label) where T : Component
