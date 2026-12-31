@@ -20,9 +20,9 @@ public class NatureEntry
     [Tooltip("On: starts small and grows over time. Off: always full size (ore, rock).")]
     public bool CanGrowUp = true;
     [Tooltip("Smallest growth when spawned (1 = full grown). Needs Can Grow Up.")]
-    [Range(0.05f, 1f)] public float MinStartGrowth = 0.1f;
+    [Range(0.05f, 1f)] public float MinStartGrowth = 0.6f;
     [Tooltip("Largest growth when spawned. Same as Min = always that value.")]
-    [Range(0.05f, 1f)] public float MaxStartGrowth = 0.8f;
+    [Range(0.05f, 1f)] public float MaxStartGrowth = 0.95f;
     [Tooltip("Visual height in cells. Trees about 2.5, rocks about 1. 0 = keep the prefab's size.")]
     [Min(0f)] public float Height = 2.5f;
     [Tooltip("Random size difference. 0.15 = up to 15% bigger or smaller.")]
