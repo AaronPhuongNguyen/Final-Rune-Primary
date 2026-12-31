@@ -18,6 +18,8 @@ MonoBehaviour:
     Biomes: 05
     Zone: 0
     Destructible: 1
+    Type: 0
+    CanGrowUp: 1
     Height: 2.5
     HeightVariation: 0.15
     Weight: 8
@@ -26,6 +28,8 @@ MonoBehaviour:
     Biomes: 05
     Zone: 0
     Destructible: 1
+    Type: 0
+    CanGrowUp: 1
     Height: 2.5
     HeightVariation: 0.15
     Weight: 7
@@ -34,14 +38,18 @@ MonoBehaviour:
     Biomes: 04
     Zone: 0
     Destructible: 1
+    Type: 0
+    CanGrowUp: 1
     Height: 1.5
     HeightVariation: 0.3
-    Weight: 6
+    Weight: 12
   - Name: Pine Tree
     Prefab: {fileID: 500930007076070981, guid: 2999728e9705457439946c69e3d979bc, type: 3}
     Biomes: 04
     Zone: 0
     Destructible: 1
+    Type: 0
+    CanGrowUp: 1
     Height: 1.5
     HeightVariation: 0.3
     Weight: 5

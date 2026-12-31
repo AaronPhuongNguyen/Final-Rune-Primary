@@ -16,8 +16,6 @@ public class NatureGenerator : MonoBehaviour, ITick
     private const float FrameBudgetMs = 6f;
     private const float GrowthInterval = 60f; // seconds of game time
     private const float GrowthStep = 0.1f;
-    private const float MinStartGrowth = 0.1f;
-    private const float MaxStartGrowth = 0.8f;
 
     public event Action Generated;
     public event Action<NatureBody> Removed;
@@ -117,7 +115,7 @@ public class NatureGenerator : MonoBehaviour, ITick
 
                     NatureEntry pick = database.Pick(biome, forest, (float)random.NextDouble());
                     if (pick == null) continue;
-                    float growth = Mathf.Lerp(MinStartGrowth, MaxStartGrowth, (float)random.NextDouble());
+                    float growth = pick.StartGrowth((float)random.NextDouble());
                     Add(pick, new Vector2Int(x, y), growth);
                 }
 
@@ -216,7 +214,7 @@ public class NatureGenerator : MonoBehaviour, ITick
         body = null;
         if (data == null || data.Prefab == null || grid == null || idAt == null) return false;
         if (!grid.IsWalkable(cell.x, cell.y) || HasNature(cell)) return false;
-        body = Add(data, cell, UnityEngine.Random.Range(MinStartGrowth, MaxStartGrowth));
+        body = Add(data, cell, data.StartGrowth(UnityEngine.Random.value));
         return true;
     }
 

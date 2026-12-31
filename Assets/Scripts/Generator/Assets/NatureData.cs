@@ -19,12 +19,20 @@ public class NatureEntry
     public NatureType Type = NatureType.Vegetation;
     [Tooltip("On: starts small and grows over time. Off: always full size (ore, rock).")]
     public bool CanGrowUp = true;
+    [Tooltip("Smallest growth when spawned (1 = full grown). Needs Can Grow Up.")]
+    [Range(0.05f, 1f)] public float MinStartGrowth = 0.1f;
+    [Tooltip("Largest growth when spawned. Same as Min = always that value.")]
+    [Range(0.05f, 1f)] public float MaxStartGrowth = 0.8f;
     [Tooltip("Visual height in cells. Trees about 2.5, rocks about 1. 0 = keep the prefab's size.")]
     [Min(0f)] public float Height = 2.5f;
     [Tooltip("Random size difference. 0.15 = up to 15% bigger or smaller.")]
     [Range(0f, 0.5f)] public float HeightVariation = 0.15f;
     [Tooltip("Higher = picked more often. 0 = never.")]
     [Min(0f)] public float Weight = 1f;
+
+    // 'roll' is 0..1. The lower limit keeps an object from spawning invisible.
+    public float StartGrowth(float roll) =>
+        Mathf.Clamp(Mathf.Lerp(MinStartGrowth, MaxStartGrowth, roll), 0.05f, 1f);
 
     public bool GrowsOn(TerrainType biome, bool forest) =>
         Prefab != null && Weight > 0f
